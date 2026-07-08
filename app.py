@@ -540,15 +540,17 @@ def get_status():
     
     status = {
         'exercise_running': exercise_running,
+        'exercise_name': 'N/A',
         'current_reps': exercise_engine.get_counter() if exercise_engine.exercise else 0,
         'current_set': sets_completed + 1 if exercise_running else 0,
         'total_sets': sets_goal,
         'rep_goal': exercise_goal
     }
-    
+
     # Add form score if exercise is running
     if exercise_running and exercise_engine.exercise:
         ex_status = exercise_engine.get_status()
+        status['exercise_name'] = ex_status.get('display_name', ex_status.get('name', 'N/A'))
         status['form_score'] = ex_status.get('form_score', 100)
         status['avg_form_score'] = ex_status.get('avg_form_score', 100)
         status['form_grade'] = ex_status.get('form_grade', 'A')
@@ -558,6 +560,17 @@ def get_status():
         status['fatigue_messages'] = ex_status.get('messages', [])
         status['live_shakiness'] = ex_status.get('live_shakiness', 0)
 
+        # Flatten the movement signals Unity polls for (only populated once
+        # enough reps have been recorded to compare against a baseline).
+        # NOTE: named to avoid colliding with the "rom"/"shakiness" keys
+        # already nested inside fatigue_signals - Unity's JSON reader does a
+        # flat substring search and would otherwise grab the wrong value.
+        signals = ex_status.get('signals') or {}
+        velocity = signals.get('velocity') if isinstance(signals, dict) else None
+        rom = signals.get('rom') if isinstance(signals, dict) else None
+        status['rep_velocity'] = velocity.get('current_deg_per_sec', 0) if velocity else 0
+        status['rom_deg'] = rom.get('current_deg', 0) if rom else 0
+
     if _facial_status:
         status['facial_fatigue_score'] = _facial_status.get('facial_fatigue_score', 100)
         status['facial_fatigue_level'] = _facial_status.get('facial_fatigue_level', 'fresh')
@@ -565,7 +578,13 @@ def get_status():
         status['facial_messages'] = _facial_status.get('facial_messages', [])
         status['face_detected'] = _facial_status.get('face_detected', False)
         status['face_tracking'] = _facial_status.get('tracking', False)
-    
+
+        # Flatten the facial signals Unity polls for.
+        facial_signals = _facial_status.get('facial_signals') or {}
+        ear = facial_signals.get('ear') if isinstance(facial_signals, dict) else None
+        status['eyes_ear'] = ear.get('current', 0) if ear else 0
+        status['blink_rate'] = facial_signals.get('blink_rate_per_min', 0) if isinstance(facial_signals, dict) else 0
+
     return jsonify(status)
 
 @app.route('/exercises', methods=['GET'])
