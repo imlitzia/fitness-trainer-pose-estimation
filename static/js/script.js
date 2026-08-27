@@ -526,18 +526,31 @@ document.addEventListener('DOMContentLoaded', function() {
     function showEncouragement(message) {
         encouragementText.textContent = message;
         encouragementBanner.classList.remove('hidden');
-        speak(message);
 
         if (encouragementHideTimeout) {
             clearTimeout(encouragementHideTimeout);
         }
-        encouragementHideTimeout = setTimeout(() => {
+
+        const hideBanner = () => {
             encouragementBanner.classList.add('hidden');
-        }, 6000);
+            if (encouragementHideTimeout) {
+                clearTimeout(encouragementHideTimeout);
+                encouragementHideTimeout = null;
+            }
+        };
+
+        // Safety net in case the browser never fires the utterance's end/error
+        // event (rare, but keeps the banner from getting stuck forever).
+        encouragementHideTimeout = setTimeout(hideBanner, 15000);
+
+        // Hide the banner exactly when the voice actually finishes speaking,
+        // rather than a fixed guess - a longer AI line shouldn't outlast it.
+        speak(message, hideBanner);
     }
 
-    function speak(message) {
+    function speak(message, onDone) {
         if (!('speechSynthesis' in window)) {
+            if (onDone) onDone();
             return;
         }
         window.speechSynthesis.cancel(); // don't stack overlapping lines
@@ -549,6 +562,11 @@ document.addEventListener('DOMContentLoaded', function() {
         const voice = getSelectedVoice();
         if (voice) {
             utterance.voice = voice;
+        }
+
+        if (onDone) {
+            utterance.onend = onDone;
+            utterance.onerror = onDone;
         }
 
         window.speechSynthesis.speak(utterance);
@@ -748,9 +766,10 @@ document.addEventListener('DOMContentLoaded', function() {
             clearTimeout(encouragementHideTimeout);
             encouragementHideTimeout = null;
         }
-        if ('speechSynthesis' in window) {
-            window.speechSynthesis.cancel();
-        }
+        // Intentionally NOT cancelling speechSynthesis here - let any
+        // in-progress encouragement line (e.g. triggered on the final rep)
+        // keep playing to completion even after the set/workout ends,
+        // instead of cutting the voice off mid-sentence.
     }
     
     // Initialize

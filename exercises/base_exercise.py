@@ -83,6 +83,14 @@ class BaseExercise:
         self.counter = 0
         self.counter_left = 0  # Çift taraflı hareketler için
         self.counter_right = 0
+
+        # State debouncing: a raw state must persist for this many consecutive
+        # frames before it's committed. Prevents angle jitter near a threshold
+        # (e.g. holding near the bottom of a rep) from flickering back and
+        # forth across the boundary and counting the same rep more than once.
+        self.state_debounce_frames = max(1, config.get("state_debounce_frames", 3))
+        self._raw_state_candidate = None
+        self._raw_state_streak = 0
         
         # Zaman filtreleme
         self.last_count_time = 0
@@ -228,20 +236,43 @@ class BaseExercise:
             Yeni durum adı
         """
         self.prev_state = self.current_state
-        
+
         # State order'a göre kontrol et (öncelik sırası)
+        raw_state = None
         for state_name in self.state_order:
             state_def = self.states.get(state_name, {})
             condition = state_def.get("condition", "False")
-            
+
             # Güvenli eval
             try:
                 if self._safe_eval(condition, context):
-                    self.current_state = state_name
+                    raw_state = state_name
                     break
             except Exception as e:
                 print(f"State condition error ({state_name}): {e}")
-        
+
+        self.current_state = self._debounce_state(raw_state)
+
+        return self.current_state
+
+    def _debounce_state(self, raw_state: Optional[str]) -> Optional[str]:
+        """
+        Only commit a newly-detected raw state once it has held for
+        `state_debounce_frames` consecutive calls - filters out single-frame
+        jitter so noisy angle readings near a threshold don't flicker the
+        FSM back and forth (and double-count a rep).
+        """
+        if raw_state is None:
+            return self.current_state
+
+        if raw_state == self._raw_state_candidate:
+            self._raw_state_streak += 1
+        else:
+            self._raw_state_candidate = raw_state
+            self._raw_state_streak = 1
+
+        if self.current_state is None or self._raw_state_streak >= self.state_debounce_frames:
+            return raw_state
         return self.current_state
     
     def update_counter(self) -> bool:
@@ -459,6 +490,8 @@ class BaseExercise:
         self.last_count_time = 0
         self.angle_history = []
         self._computed_angles = {}
+        self._raw_state_candidate = None
+        self._raw_state_streak = 0
         # Form score reset
         self.rep_start_time = None
         self.rep_durations = []
@@ -582,7 +615,13 @@ class BilateralExercise(BaseExercise):
         
         self.last_count_time_left = 0
         self.last_count_time_right = 0
-    
+
+        # Per-side state debouncing (see BaseExercise._debounce_state)
+        self._raw_state_candidate_left = None
+        self._raw_state_streak_left = 0
+        self._raw_state_candidate_right = None
+        self._raw_state_streak_right = 0
+
     def compute_bilateral_angles(self, landmarks, frame_shape: Tuple[int, int]) -> Dict[str, float]:
         """Sol ve sağ taraf açılarını hesapla."""
         angles = {}
@@ -610,30 +649,53 @@ class BilateralExercise(BaseExercise):
         # Sol taraf
         left_context = context.copy()
         left_context["angle"] = context.get("left_angle", 0)
+        raw_left = None
         for state_name in self.state_order:
             state_def = self.states.get(state_name, {})
             condition = state_def.get("condition", "False")
             try:
                 if self._safe_eval(condition, left_context):
-                    self.current_state_left = state_name
+                    raw_left = state_name
                     break
             except:
                 pass
-        
+        self.current_state_left = self._debounce_side_state(raw_left, "left")
+
         # Sağ taraf
         right_context = context.copy()
         right_context["angle"] = context.get("right_angle", 0)
+        raw_right = None
         for state_name in self.state_order:
             state_def = self.states.get(state_name, {})
             condition = state_def.get("condition", "False")
             try:
                 if self._safe_eval(condition, right_context):
-                    self.current_state_right = state_name
+                    raw_right = state_name
                     break
             except:
                 pass
-        
+        self.current_state_right = self._debounce_side_state(raw_right, "right")
+
         return self.current_state_left, self.current_state_right
+
+    def _debounce_side_state(self, raw_state: Optional[str], side: str) -> Optional[str]:
+        """Same debouncing as BaseExercise._debounce_state, tracked separately per side."""
+        if raw_state is None:
+            return self.current_state_left if side == "left" else self.current_state_right
+
+        candidate_attr = f"_raw_state_candidate_{side}"
+        streak_attr = f"_raw_state_streak_{side}"
+        current = self.current_state_left if side == "left" else self.current_state_right
+
+        if raw_state == getattr(self, candidate_attr):
+            setattr(self, streak_attr, getattr(self, streak_attr) + 1)
+        else:
+            setattr(self, candidate_attr, raw_state)
+            setattr(self, streak_attr, 1)
+
+        if current is None or getattr(self, streak_attr) >= self.state_debounce_frames:
+            return raw_state
+        return current
     
     def update_bilateral_counter(self) -> Tuple[bool, bool]:
         """Her iki taraf için sayacı güncelle."""
@@ -678,7 +740,11 @@ class BilateralExercise(BaseExercise):
         self.prev_state_right = None
         self.last_count_time_left = 0
         self.last_count_time_right = 0
-    
+        self._raw_state_candidate_left = None
+        self._raw_state_streak_left = 0
+        self._raw_state_candidate_right = None
+        self._raw_state_streak_right = 0
+
     def get_status(self) -> Dict[str, Any]:
         """Bilateral durum bilgisi."""
         status = super().get_status()
