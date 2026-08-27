@@ -2,6 +2,7 @@
 flask>=2.0.0
 opencv-python>=4.5.0
 mediapipe>=0.10.0
+protobuf<5,>=4.21  # mediapipe's legacy Solutions API breaks on newer protobuf majors
 numpy>=1.21.0
 pyyaml>=6.0.0
 
@@ -11,3 +12,9 @@ imageio-ffmpeg>=0.4.8
 
 # Optional: For better chart rendering in dashboard (included via CDN)
 # matplotlib>=3.5.0
+
+# AI encouragement messages (requires OPENAI_API_KEY env var, loaded from
+# a local .env file via python-dotenv; falls back to canned messages if
+# unset or unavailable)
+openai>=1.0.0
+python-dotenv>=1.0.0

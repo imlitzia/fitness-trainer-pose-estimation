@@ -25,6 +25,13 @@ document.addEventListener('DOMContentLoaded', function() {
     const sigRom = document.getElementById('sig-rom');
     const sigShakiness = document.getElementById('sig-shakiness');
     const sigPause = document.getElementById('sig-pause');
+    const encouragementBanner = document.getElementById('encouragement-banner');
+    const encouragementText = document.getElementById('encouragement-text');
+    const encouragementToggle = document.getElementById('encouragement-toggle');
+    const encouragementToggleState = document.getElementById('encouragement-toggle-state');
+    const voiceSelect = document.getElementById('voice-select');
+    const toneSelect = document.getElementById('tone-select');
+    const voicePreviewBtn = document.getElementById('voice-preview-btn');
     
     // Camera elements
     const videoElement = document.getElementById('video');
@@ -50,6 +57,20 @@ document.addEventListener('DOMContentLoaded', function() {
     let exercisesData = {};
     let workoutRunning = false;
     let statusCheckInterval = null;
+    let lastEncouragementTriggerId = 0;
+    let encouragementHideTimeout = null;
+    let encouragementEnabled = localStorage.getItem('encouragementEnabled') !== 'false'; // default ON
+    let selectedVoiceURI = localStorage.getItem('encouragementVoiceURI') || '';
+    let selectedTone = localStorage.getItem('encouragementTone') || 'energetic';
+
+    // Pitch/rate presets for each tone - purely a speechSynthesis playback
+    // characteristic, doesn't change the AI-generated wording itself.
+    const TONE_PRESETS = {
+        energetic:      { pitch: 1.1,  rate: 1.05 },
+        calm:           { pitch: 0.92, rate: 0.9 },
+        drill_sergeant: { pitch: 0.8,  rate: 1.15 },
+        coach:          { pitch: 1.0,  rate: 1.0 },
+    };
     let faceStatusInterval = null;
     let currentCategory = 'all';
     
@@ -436,10 +457,169 @@ document.addEventListener('DOMContentLoaded', function() {
             if (data.facial_fatigue_score !== undefined || data.face_detected !== undefined) {
                 updateFacialFatigueDisplay(data);
             }
+
+            handleEncouragement(data);
         })
         .catch(error => {
             console.error('Error checking status:', error);
         });
+    }
+
+    // AI "push your limits" encouragement - fires once per set on the last rep
+    function handleEncouragement(data) {
+        // Keep the toggle in sync if it was changed elsewhere (e.g. another tab)
+        if (typeof data.encouragement_enabled === 'boolean' && data.encouragement_enabled !== encouragementEnabled) {
+            setEncouragementEnabled(data.encouragement_enabled, false);
+        }
+
+        if (!encouragementEnabled) {
+            return;
+        }
+
+        const triggerId = data.encouragement_trigger_id || 0;
+        if (triggerId === 0 || triggerId === lastEncouragementTriggerId) {
+            return;
+        }
+        if (!data.encouragement_message) {
+            // Trigger fired but the background AI call hasn't finished yet - check again next poll
+            return;
+        }
+        lastEncouragementTriggerId = triggerId;
+        showEncouragement(data.encouragement_message);
+    }
+
+    function setEncouragementEnabled(enabled, syncToServer) {
+        encouragementEnabled = enabled;
+        localStorage.setItem('encouragementEnabled', enabled ? 'true' : 'false');
+        encouragementToggle.classList.toggle('is-on', enabled);
+        encouragementToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        encouragementToggleState.textContent = enabled ? 'ON' : 'OFF';
+
+        if (!enabled) {
+            encouragementBanner.classList.add('hidden');
+            if (encouragementHideTimeout) {
+                clearTimeout(encouragementHideTimeout);
+                encouragementHideTimeout = null;
+            }
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+        }
+
+        if (syncToServer) {
+            fetch('/toggle_encouragement', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ enabled: enabled }),
+            }).catch(error => console.error('Error toggling encouragement:', error));
+        }
+    }
+
+    encouragementToggle.addEventListener('click', function() {
+        setEncouragementEnabled(!encouragementEnabled, true);
+    });
+
+    // Push the saved preference to the backend on load, since the server
+    // always starts a fresh process with the feature enabled by default.
+    setEncouragementEnabled(encouragementEnabled, true);
+
+    function showEncouragement(message) {
+        encouragementText.textContent = message;
+        encouragementBanner.classList.remove('hidden');
+        speak(message);
+
+        if (encouragementHideTimeout) {
+            clearTimeout(encouragementHideTimeout);
+        }
+        encouragementHideTimeout = setTimeout(() => {
+            encouragementBanner.classList.add('hidden');
+        }, 6000);
+    }
+
+    function speak(message) {
+        if (!('speechSynthesis' in window)) {
+            return;
+        }
+        window.speechSynthesis.cancel(); // don't stack overlapping lines
+        const utterance = new SpeechSynthesisUtterance(message);
+        const tone = TONE_PRESETS[selectedTone] || TONE_PRESETS.energetic;
+        utterance.rate = tone.rate;
+        utterance.pitch = tone.pitch;
+
+        const voice = getSelectedVoice();
+        if (voice) {
+            utterance.voice = voice;
+        }
+
+        window.speechSynthesis.speak(utterance);
+    }
+
+    function getSelectedVoice() {
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices.length) {
+            return null;
+        }
+        return voices.find(v => v.voiceURI === selectedVoiceURI) || null;
+    }
+
+    // Voice picker: browsers load the voice list asynchronously, so populate
+    // both immediately and again when the list becomes available/changes.
+    function populateVoiceList() {
+        const voices = window.speechSynthesis.getVoices();
+        if (!voices.length) {
+            return;
+        }
+
+        // English voices first (most relevant for this app), rest after
+        const sorted = [...voices].sort((a, b) => {
+            const aEn = a.lang.startsWith('en') ? 0 : 1;
+            const bEn = b.lang.startsWith('en') ? 0 : 1;
+            if (aEn !== bEn) return aEn - bEn;
+            return a.name.localeCompare(b.name);
+        });
+
+        voiceSelect.innerHTML = '';
+        sorted.forEach(voice => {
+            const option = document.createElement('option');
+            option.value = voice.voiceURI;
+            option.textContent = `${voice.name} (${voice.lang})`;
+            voiceSelect.appendChild(option);
+        });
+
+        // Restore saved choice if still available, otherwise default to the first (best) voice
+        const hasSaved = selectedVoiceURI && sorted.some(v => v.voiceURI === selectedVoiceURI);
+        if (!hasSaved) {
+            selectedVoiceURI = sorted[0].voiceURI;
+            localStorage.setItem('encouragementVoiceURI', selectedVoiceURI);
+        }
+        voiceSelect.value = selectedVoiceURI;
+    }
+
+    voiceSelect.addEventListener('change', function() {
+        selectedVoiceURI = voiceSelect.value;
+        localStorage.setItem('encouragementVoiceURI', selectedVoiceURI);
+    });
+
+    toneSelect.value = selectedTone;
+    toneSelect.addEventListener('change', function() {
+        selectedTone = toneSelect.value;
+        localStorage.setItem('encouragementTone', selectedTone);
+    });
+
+    const PREVIEW_LINES = {
+        energetic: "Last rep - push your limits! You've got this!",
+        calm: "You're doing great. One more rep, nice and steady.",
+        drill_sergeant: "Last rep! No excuses - finish it now!",
+        coach: "This is your moment. Bring it home, champion.",
+    };
+
+    voicePreviewBtn.addEventListener('click', function() {
+        speak(PREVIEW_LINES[selectedTone] || PREVIEW_LINES.energetic);
+    });
+
+    populateVoiceList();
+    if ('speechSynthesis' in window) {
+        window.speechSynthesis.onvoiceschanged = populateVoiceList;
     }
     
     function updateFatigueDisplay(data) {
@@ -561,6 +741,16 @@ document.addEventListener('DOMContentLoaded', function() {
         fatigueMessages.classList.add('hidden');
         fatigueMessages.innerHTML = '';
         resetFacialUI();
+
+        lastEncouragementTriggerId = 0;
+        encouragementBanner.classList.add('hidden');
+        if (encouragementHideTimeout) {
+            clearTimeout(encouragementHideTimeout);
+            encouragementHideTimeout = null;
+        }
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+        }
     }
     
     // Initialize

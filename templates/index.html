@@ -30,6 +30,10 @@
                         </div>
                     </div>
                     <img id="video" src="" alt="Fitness Tracker Video Feed" style="display: none;">
+                    <div id="encouragement-banner" class="encouragement-banner hidden">
+                        <span class="encouragement-icon">🔥</span>
+                        <span id="encouragement-text" class="encouragement-text"></span>
+                    </div>
                 </div>
 
                 <div class="video-container face-panel">
@@ -84,6 +88,23 @@
                             <label for="reps">Repetitions:</label>
                             <input type="number" id="reps" min="1" max="30" value="10">
                         </div>
+                    </div>
+                    <button id="encouragement-toggle" class="btn toggle-btn is-on" type="button" aria-pressed="true">
+                        🔊 AI Encouragement: <span id="encouragement-toggle-state">ON</span>
+                    </button>
+                    <div class="input-group voice-picker">
+                        <label for="voice-select">Voice:</label>
+                        <select id="voice-select"></select>
+                    </div>
+                    <div class="input-group voice-picker">
+                        <label for="tone-select">Tone:</label>
+                        <select id="tone-select">
+                            <option value="energetic" selected>🔥 Energetic / Hype</option>
+                            <option value="calm">🧘 Calm &amp; Supportive</option>
+                            <option value="drill_sergeant">📢 Drill Sergeant</option>
+                            <option value="coach">🏆 Motivational Coach</option>
+                        </select>
+                        <button id="voice-preview-btn" class="btn secondary-btn voice-preview-btn" type="button">▶ Preview</button>
                     </div>
                 </div>
                 

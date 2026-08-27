@@ -638,30 +638,35 @@ class BilateralExercise(BaseExercise):
     def update_bilateral_counter(self) -> Tuple[bool, bool]:
         """Her iki taraf için sayacı güncelle."""
         trigger_state = self.counter_rule.get("trigger_state")
+        from_state = self.counter_rule.get("from_state")
         current_time = time.time()
-        
+
         left_counted = False
         right_counted = False
-        
+
         # Sol
-        if (self.prev_state_left != self.current_state_left and 
+        from_valid_left = self.prev_state_left == from_state if from_state else True
+        if (self.prev_state_left != self.current_state_left and
             self.current_state_left == trigger_state and
+            from_valid_left and
             (current_time - self.last_count_time_left) >= self.min_rep_duration):
             self.counter_left += 1
             self.last_count_time_left = current_time
             left_counted = True
-        
+
         # Sağ
-        if (self.prev_state_right != self.current_state_right and 
+        from_valid_right = self.prev_state_right == from_state if from_state else True
+        if (self.prev_state_right != self.current_state_right and
             self.current_state_right == trigger_state and
+            from_valid_right and
             (current_time - self.last_count_time_right) >= self.min_rep_duration):
             self.counter_right += 1
             self.last_count_time_right = current_time
             right_counted = True
-        
+
         # Toplam sayaç
         self.counter = self.counter_left + self.counter_right
-        
+
         return left_counted, right_counted
     
     def reset(self):

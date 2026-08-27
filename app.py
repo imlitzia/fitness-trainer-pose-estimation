@@ -1,5 +1,11 @@
 # CRITICAL: Set environment variables BEFORE any TensorFlow/MediaPipe imports
 import os
+
+# Load OPENAI_API_KEY (and any other secrets) from a local .env file, if present.
+# .env is gitignored - see .env.example for the template.
+from dotenv import load_dotenv
+load_dotenv()
+
 os.environ["TF_ENABLE_ONEDNN_OPTS"] = "0"
 os.environ["OMP_NUM_THREADS"] = "1"
 os.environ["TF_NUM_INTEROP_THREADS"] = "1"
@@ -28,6 +34,7 @@ try:
     # NEW: Import Exercise Engine
     from exercises.engine import ExerciseEngine
     from exercises.loader import get_available_exercises, get_exercise_info
+    from exercises.encouragement import EncouragementCoach
     from utils.draw_text_with_background import draw_text_with_background
     from face_estimation.face_tracker import FaceTracker
     logger.info("Successfully imported pose estimation modules")
@@ -78,6 +85,7 @@ _face_tracker_lock = threading.Lock()
 _facial_status = {}
 exercise_running = False
 exercise_engine = ExerciseEngine()  # NEW: Global exercise engine
+encouragement_coach = EncouragementCoach()  # AI "push your limits" hype lines
 current_exercise_type = None
 exercise_goal = 0
 sets_completed = 0
@@ -483,6 +491,7 @@ def start_exercise():
     sets_completed = 0
     workout_start_time = time.time()
     get_face_tracker().reset()
+    encouragement_coach.reset()
     
     # NEW: Use Exercise Engine to load exercise from YAML
     available = get_available_exercises()
@@ -505,6 +514,14 @@ def start_exercise():
         'exercise': exercise_type,
         'info': get_exercise_info(exercise_type)
     })
+
+@app.route('/toggle_encouragement', methods=['POST'])
+def toggle_encouragement():
+    """Turn the AI encouragement voice/banner feature on or off."""
+    data = request.json or {}
+    enabled = bool(data.get('enabled', True))
+    encouragement_coach.set_enabled(enabled)
+    return jsonify({'success': True, 'enabled': enabled})
 
 @app.route('/stop_exercise', methods=['POST'])
 def stop_exercise():
@@ -559,6 +576,16 @@ def get_status():
         status['fatigue_signals'] = ex_status.get('signals', {})
         status['fatigue_messages'] = ex_status.get('messages', [])
         status['live_shakiness'] = ex_status.get('live_shakiness', 0)
+
+        # AI encouragement: fires once when the user starts the last rep of a set
+        encouragement_coach.maybe_trigger(
+            exercise_name=status['exercise_name'],
+            current_reps=status['current_reps'],
+            rep_goal=exercise_goal,
+            current_set=status['current_set'],
+            fatigue_level=status['fatigue_level'],
+        )
+        status.update(encouragement_coach.get_status())
 
         # Flatten the movement signals Unity polls for (only populated once
         # enough reps have been recorded to compare against a baseline).

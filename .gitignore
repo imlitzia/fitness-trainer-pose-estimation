@@ -26,3 +26,8 @@ Thumbs.db
 output/
 data/*.db
 *.sqlite3
+
+# Secrets - never commit real API keys
+.env
+.env.*
+!.env.example
