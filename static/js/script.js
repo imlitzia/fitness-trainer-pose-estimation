@@ -12,6 +12,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const stopBtn = document.getElementById('stop-btn');
     const setsInput = document.getElementById('sets');
     const repsInput = document.getElementById('reps');
+    const armSelectGroup = document.getElementById('arm-select-group');
+    const armSelect = document.getElementById('arm-select');
     const currentExercise = document.getElementById('current-exercise');
     const currentSet = document.getElementById('current-set');
     const currentReps = document.getElementById('current-reps');
@@ -365,8 +367,14 @@ document.addEventListener('DOMContentLoaded', function() {
         infoType.style.backgroundColor = typeInfo.color;
         infoDescription.textContent = details.desc;
         infoNote.innerHTML = typeInfo.note;
-        
+
         exerciseInfo.classList.remove('hidden');
+
+        // Only bilateral exercises (curls, lunges, etc.) offer a single-arm
+        // mode; reset the choice each time so it doesn't silently carry over
+        // to a different exercise.
+        armSelect.value = 'both';
+        armSelectGroup.classList.toggle('hidden', !info.bilateral);
     }
     
     // Category tab switching
@@ -409,7 +417,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 sets: sets,
                 reps: reps,
                 record_csv: csvRecordEnabled,
-                csv_dir: csvDir
+                csv_dir: csvDir,
+                active_side: armSelectGroup.classList.contains('hidden') ? 'both' : armSelect.value
             }),
         })
         .then(response => response.json())

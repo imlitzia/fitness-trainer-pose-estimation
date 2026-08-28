@@ -606,7 +606,11 @@ class BilateralExercise(BaseExercise):
         # Çift taraflı ayarlar
         self.bilateral = config.get("bilateral", False)
         self.sides = config.get("sides", ["left", "right"])
-        
+
+        # Optional: restrict tracking/counting to a single arm ("left"/"right").
+        # None (default) tracks both, as before. Set via set_active_side().
+        self.active_side: Optional[str] = None
+
         # Her taraf için ayrı state
         self.current_state_left = None
         self.current_state_right = None
@@ -641,40 +645,50 @@ class BilateralExercise(BaseExercise):
         self._computed_angles.update(angles)
         return angles
     
+    def set_active_side(self, side: Optional[str]):
+        """
+        Restrict tracking/counting to one arm ("left" or "right"); pass None
+        (or "both") to track both again. Used for exercises like preacher
+        curl where the resting arm can otherwise generate phantom counts.
+        """
+        self.active_side = side if side in ("left", "right") else None
+
     def update_bilateral_state(self, context: Dict[str, Any]) -> Tuple[str, str]:
-        """Her iki taraf için durumu güncelle."""
+        """Her iki taraf için durumu güncelle (active_side ise sadece o taraf)."""
         self.prev_state_left = self.current_state_left
         self.prev_state_right = self.current_state_right
-        
+
         # Sol taraf
-        left_context = context.copy()
-        left_context["angle"] = context.get("left_angle", 0)
-        raw_left = None
-        for state_name in self.state_order:
-            state_def = self.states.get(state_name, {})
-            condition = state_def.get("condition", "False")
-            try:
-                if self._safe_eval(condition, left_context):
-                    raw_left = state_name
-                    break
-            except:
-                pass
-        self.current_state_left = self._debounce_side_state(raw_left, "left")
+        if self.active_side in (None, "left"):
+            left_context = context.copy()
+            left_context["angle"] = context.get("left_angle", 0)
+            raw_left = None
+            for state_name in self.state_order:
+                state_def = self.states.get(state_name, {})
+                condition = state_def.get("condition", "False")
+                try:
+                    if self._safe_eval(condition, left_context):
+                        raw_left = state_name
+                        break
+                except:
+                    pass
+            self.current_state_left = self._debounce_side_state(raw_left, "left")
 
         # Sağ taraf
-        right_context = context.copy()
-        right_context["angle"] = context.get("right_angle", 0)
-        raw_right = None
-        for state_name in self.state_order:
-            state_def = self.states.get(state_name, {})
-            condition = state_def.get("condition", "False")
-            try:
-                if self._safe_eval(condition, right_context):
-                    raw_right = state_name
-                    break
-            except:
-                pass
-        self.current_state_right = self._debounce_side_state(raw_right, "right")
+        if self.active_side in (None, "right"):
+            right_context = context.copy()
+            right_context["angle"] = context.get("right_angle", 0)
+            raw_right = None
+            for state_name in self.state_order:
+                state_def = self.states.get(state_name, {})
+                condition = state_def.get("condition", "False")
+                try:
+                    if self._safe_eval(condition, right_context):
+                        raw_right = state_name
+                        break
+                except:
+                    pass
+            self.current_state_right = self._debounce_side_state(raw_right, "right")
 
         return self.current_state_left, self.current_state_right
 
@@ -707,24 +721,26 @@ class BilateralExercise(BaseExercise):
         right_counted = False
 
         # Sol
-        from_valid_left = self.prev_state_left == from_state if from_state else True
-        if (self.prev_state_left != self.current_state_left and
-            self.current_state_left == trigger_state and
-            from_valid_left and
-            (current_time - self.last_count_time_left) >= self.min_rep_duration):
-            self.counter_left += 1
-            self.last_count_time_left = current_time
-            left_counted = True
+        if self.active_side in (None, "left"):
+            from_valid_left = self.prev_state_left == from_state if from_state else True
+            if (self.prev_state_left != self.current_state_left and
+                self.current_state_left == trigger_state and
+                from_valid_left and
+                (current_time - self.last_count_time_left) >= self.min_rep_duration):
+                self.counter_left += 1
+                self.last_count_time_left = current_time
+                left_counted = True
 
         # Sağ
-        from_valid_right = self.prev_state_right == from_state if from_state else True
-        if (self.prev_state_right != self.current_state_right and
-            self.current_state_right == trigger_state and
-            from_valid_right and
-            (current_time - self.last_count_time_right) >= self.min_rep_duration):
-            self.counter_right += 1
-            self.last_count_time_right = current_time
-            right_counted = True
+        if self.active_side in (None, "right"):
+            from_valid_right = self.prev_state_right == from_state if from_state else True
+            if (self.prev_state_right != self.current_state_right and
+                self.current_state_right == trigger_state and
+                from_valid_right and
+                (current_time - self.last_count_time_right) >= self.min_rep_duration):
+                self.counter_right += 1
+                self.last_count_time_right = current_time
+                right_counted = True
 
         # Toplam sayaç
         self.counter = self.counter_left + self.counter_right

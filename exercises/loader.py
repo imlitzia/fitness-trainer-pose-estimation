@@ -98,6 +98,7 @@ def get_exercise_info(exercise_name: str) -> Dict:
     return {
         "name": config.get("display_name", exercise_name.replace("_", " ").title()),
         "type": config.get("type", "repetition"),
+        "bilateral": bool(config.get("bilateral", False)),
         "target_muscles": config.get("target_muscles", []),
         "equipment": config.get("equipment", "Bodyweight"),
         "reps": config.get("default_reps", 10),

@@ -90,7 +90,8 @@ header p {
 }
 
 .face-panel.hidden,
-.facial-status.hidden {
+.facial-status.hidden,
+.input-group.hidden {
     display: none;
 }
 

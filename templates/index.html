@@ -94,6 +94,15 @@
                             <input type="number" id="reps" min="1" max="30" value="10">
                         </div>
                     </div>
+                    <div class="input-group hidden" id="arm-select-group">
+                        <label for="arm-select">Track which arm:</label>
+                        <select id="arm-select">
+                            <option value="both">Both arms</option>
+                            <option value="left">Left arm only</option>
+                            <option value="right">Right arm only</option>
+                        </select>
+                        <p class="csv-path-hint">One arm at a time avoids the resting arm being mistaken for a rep.</p>
+                    </div>
                     <button id="record-toggle" class="btn toggle-btn is-on" type="button" aria-pressed="true">
                         💾 Record Workout Data (CSV): <span id="record-toggle-state">ON</span>
                     </button>

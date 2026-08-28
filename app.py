@@ -537,8 +537,16 @@ def start_exercise():
     # Load exercise
     if not exercise_engine.set_exercise(exercise_type):
         return jsonify({'success': False, 'error': f'Failed to load exercise: {exercise_type}'})
-    
+
     current_exercise_type = exercise_type
+
+    # For bilateral exercises (e.g. preacher curl): optionally restrict
+    # tracking/counting to a single arm so the resting arm can't generate
+    # phantom counts. active_side: "left" | "right" | "both"/omitted.
+    active_side = data.get('active_side')
+    if active_side not in ('left', 'right'):
+        active_side = None
+    exercise_engine.set_active_side(active_side)
 
     # Open the per-rep CSV logger (directory chosen by the user)
     _close_rep_csv_logger()

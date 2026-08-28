@@ -55,7 +55,21 @@ class ExerciseEngine:
         except Exception as e:
             print(f"Failed to load exercise '{exercise_name}': {e}")
             return False
-    
+
+    def set_active_side(self, side: Optional[str]):
+        """
+        Restrict a bilateral exercise (e.g. preacher curl) to tracking and
+        counting only one arm - the other is fully ignored rather than
+        auto-detected, so a resting arm can't generate phantom counts.
+
+        Args:
+            side: "left", "right", or None/"both" to track both arms as usual.
+        """
+        if isinstance(self.exercise, BilateralExercise):
+            self.exercise.set_active_side(side)
+            if side in ("left", "right"):
+                self._last_active_side = side
+
     def reset(self):
         """Mevcut egzersizi sıfırla."""
         if self.exercise:
@@ -170,22 +184,35 @@ class ExerciseEngine:
     def _process_bilateral(self, frame, landmarks, frame_shape, result):
         """Bilateral egzersiz işleme."""
         exercise: BilateralExercise = self.exercise
-        
+        include_left = exercise.active_side in (None, "left")
+        include_right = exercise.active_side in (None, "right")
+
         # Her iki taraf için açıları hesapla
         exercise.compute_bilateral_angles(landmarks, frame_shape)
-        
+
         # Context oluştur
         context = exercise.get_context(landmarks, frame_shape)
         context["left_angle"] = exercise._computed_angles.get("left_angle", 0)
         context["right_angle"] = exercise._computed_angles.get("right_angle", 0)
         la = context.get("left_angle", 0)
         ra = context.get("right_angle", 0)
-        context["angle"] = max(la, ra)
-        context["angle_min"] = min(la, ra) if la and ra else min(la, ra)
-        
+        # When a single arm is selected, the other side is fully ignored here
+        # too - otherwise its (possibly noisy/resting) angle would still leak
+        # into the combined "angle"/"angle_min" context used by feedback and
+        # form scoring, even though it's no longer being counted.
+        if exercise.active_side == "left":
+            context["angle"] = la
+            context["angle_min"] = la
+        elif exercise.active_side == "right":
+            context["angle"] = ra
+            context["angle_min"] = ra
+        else:
+            context["angle"] = max(la, ra)
+            context["angle_min"] = min(la, ra) if la and ra else min(la, ra)
+
         # Her iki taraf için state güncelle
         exercise.update_bilateral_state(context)
-        
+
         # Sayaçları güncelle
         left_counted, right_counted = exercise.update_bilateral_counter()
 
@@ -193,26 +220,33 @@ class ExerciseEngine:
         prev_left = exercise.prev_state_left
         prev_right = exercise.prev_state_right
         left_started = (
-            (prev_left in rest_states or prev_left is None)
+            include_left
+            and (prev_left in rest_states or prev_left is None)
             and exercise.current_state_left
             and exercise.current_state_left not in rest_states
         )
         right_started = (
-            (prev_right in rest_states or prev_right is None)
+            include_right
+            and (prev_right in rest_states or prev_right is None)
             and exercise.current_state_right
             and exercise.current_state_right not in rest_states
         )
         if left_started or right_started:
             exercise.start_rep_tracking()
 
-        primary_angle = (
-            (context.get("left_angle", 0) + context.get("right_angle", 0)) / 2
-        )
+        if exercise.active_side == "left":
+            primary_angle = context.get("left_angle", 0)
+        elif exercise.active_side == "right":
+            primary_angle = context.get("right_angle", 0)
+        else:
+            primary_angle = (
+                (context.get("left_angle", 0) + context.get("right_angle", 0)) / 2
+            )
         if primary_angle:
             exercise._computed_angles[exercise._fatigue_primary_key] = primary_angle
         in_movement = (
-            exercise.current_state_left not in (None,) + tuple(rest_states)
-            or exercise.current_state_right not in (None,) + tuple(rest_states)
+            (include_left and exercise.current_state_left not in (None,) + tuple(rest_states))
+            or (include_right and exercise.current_state_right not in (None,) + tuple(rest_states))
         )
         exercise.update_fatigue_frame(in_movement=in_movement)
 
@@ -385,6 +419,11 @@ class ExerciseEngine:
         resting (the brief pause between reps), and defaults to left before
         any movement has happened yet.
         """
+        # An explicit user selection always wins over the auto-detect heuristic.
+        if self.exercise.active_side in ("left", "right"):
+            self._last_active_side = self.exercise.active_side
+            return self._last_active_side
+
         rest_state = viz_config.get("rest_state")
         state_left = self.exercise.current_state_left
         state_right = self.exercise.current_state_right
