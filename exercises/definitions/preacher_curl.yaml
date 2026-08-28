@@ -46,11 +46,11 @@ states:
     description: "Kol düz - başlangıç pozisyonu"
   
   curl:
-    condition: "angle > 50 and angle <= 150"
+    condition: "angle > 75 and angle <= 150"
     description: "Kaldırma aşaması"
-  
+
   flex:
-    condition: "angle <= 50"
+    condition: "angle <= 75"
     description: "En üst nokta - sayaç artırılır"
 
 # Sayaç kuralı
@@ -64,7 +64,7 @@ min_rep_duration: 1.0
 # Form geri bildirimleri
 feedback:
   partial_rep:
-    condition: "angle > 60 or angle_min > 60"
+    condition: "angle > 90 or angle_min > 90"
     message: "Squeeze more at the top for full contraction!"
     severity: info
   
