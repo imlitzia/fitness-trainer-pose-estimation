@@ -298,6 +298,10 @@ class FatigueDetector:
             self._messages.extend(self._facial_messages)
             self._messages = self._messages[:3]  # Keep only top 3 messages
 
+    def get_last_rep(self) -> Dict[str, float]:
+        """Metrics for the most recently completed rep (rom, velocity, duration, ...)."""
+        return dict(self._completed_reps[-1]) if self._completed_reps else {}
+
     def get_status(self) -> Dict[str, Any]:
         """Current fatigue assessment for API and UI."""
         return {

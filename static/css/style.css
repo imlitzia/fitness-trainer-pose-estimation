@@ -74,6 +74,26 @@ header p {
     min-width: 280px;
 }
 
+.camera-panels .body-panel {
+    min-height: 650px;
+}
+
+.panel-toggle-bar {
+    flex: 1 1 100%;
+    display: flex;
+    justify-content: flex-end;
+}
+
+.panel-toggle-bar .toggle-btn {
+    width: auto;
+    margin-top: 0;
+}
+
+.face-panel.hidden,
+.facial-status.hidden {
+    display: none;
+}
+
 .panel-title {
     position: absolute;
     top: 10px;
@@ -341,6 +361,26 @@ header p {
 
 .toggle-btn.is-on:hover {
     background-color: #219150;
+}
+
+#csv-dir-group {
+    margin-top: 10px;
+}
+
+#csv-dir-group.disabled {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.csv-path-hint {
+    font-size: 0.8rem;
+    color: #888;
+    margin-top: 6px;
+    word-break: break-all;
+}
+
+.csv-path-hint.active {
+    color: #27ae60;
 }
 
 .voice-picker {

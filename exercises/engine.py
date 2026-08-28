@@ -31,14 +31,18 @@ class ExerciseEngine:
         self.exercise: Optional[BaseExercise] = None
         self.exercise_name: str = None
         self._exercise_info: Dict = {}
-        
+        # Which arm the bilateral skeleton overlay currently highlights
+        # (see _get_active_side) - persists between frames so it doesn't
+        # flicker back to "left" during the brief pause between reps.
+        self._last_active_side = "left"
+
     def set_exercise(self, exercise_name: str) -> bool:
         """
         Aktif egzersizi ayarla.
-        
+
         Args:
             exercise_name: Egzersiz adı (örn: "squat")
-            
+
         Returns:
             Başarılı ise True
         """
@@ -46,6 +50,7 @@ class ExerciseEngine:
             self.exercise = load_exercise(exercise_name)
             self.exercise_name = exercise_name
             self._exercise_info = get_exercise_info(exercise_name)
+            self._last_active_side = "left"
             return True
         except Exception as e:
             print(f"Failed to load exercise '{exercise_name}': {e}")
@@ -143,7 +148,8 @@ class ExerciseEngine:
         # Rep tamamlandıysa tracking bitir
         if counted:
             self.exercise.end_rep_tracking()
-        
+            result["rep_completed"] = self._build_rep_record("both")
+
         fatigue_status = self.exercise.fatigue_detector.get_status()
         
         # Sonuçları doldur
@@ -212,7 +218,14 @@ class ExerciseEngine:
 
         if left_counted or right_counted:
             exercise.end_rep_tracking()
-        
+            if left_counted and not right_counted:
+                rep_side = "left"
+            elif right_counted and not left_counted:
+                rep_side = "right"
+            else:
+                rep_side = "both"
+            result["rep_completed"] = self._build_rep_record(rep_side)
+
         # Feedback kontrol
         context["counter_left"] = exercise.counter_left
         context["counter_right"] = exercise.counter_right
@@ -271,34 +284,40 @@ class ExerciseEngine:
         """Egzersiz görselleştirmesi çiz."""
         if not self.exercise:
             return
-        
+
         viz_config = self.exercise.get_visualization_config()
-        
-        # Çizgileri çiz
-        for line in viz_config.get("lines", []):
-            points = line["points"]
-            color = tuple(line.get("color", [0, 255, 0]))
-            thickness = line.get("thickness", 2)
-            
-            try:
-                p1 = self.exercise.get_landmark_coords(landmarks, points[0], frame_shape)
-                p2 = self.exercise.get_landmark_coords(landmarks, points[1], frame_shape)
-                cv2.line(frame, p1, p2, color, thickness, lineType=cv2.LINE_AA)
-            except:
-                pass
-        
-        # Daireleri çiz
-        for circle in viz_config.get("circles", []):
-            point = circle["point"]
-            color = tuple(circle.get("color", [0, 255, 0]))
-            radius = circle.get("radius", 5)
-            
-            try:
-                center = self.exercise.get_landmark_coords(landmarks, point, frame_shape)
-                cv2.circle(frame, center, radius, color, -1)
-            except:
-                pass
-        
+
+        bilateral_lines = viz_config.get("bilateral_lines")
+        bilateral_circles = viz_config.get("bilateral_circles")
+
+        if isinstance(self.exercise, BilateralExercise) and (bilateral_lines or bilateral_circles):
+            self._draw_bilateral_visualization(frame, landmarks, frame_shape, viz_config, bilateral_lines, bilateral_circles)
+        else:
+            # Çizgileri çiz
+            for line in viz_config.get("lines", []):
+                points = line["points"]
+                color = tuple(line.get("color", [0, 255, 0]))
+                thickness = line.get("thickness", 2)
+
+                try:
+                    p1 = self.exercise.get_landmark_coords(landmarks, points[0], frame_shape)
+                    p2 = self.exercise.get_landmark_coords(landmarks, points[1], frame_shape)
+                    cv2.line(frame, p1, p2, color, thickness, lineType=cv2.LINE_AA)
+                except:
+                    pass
+
+            # Daireleri çiz
+            for circle in viz_config.get("circles", []):
+                point = circle["point"]
+                color = tuple(circle.get("color", [0, 255, 0]))
+                radius = circle.get("radius", 5)
+
+                try:
+                    center = self.exercise.get_landmark_coords(landmarks, point, frame_shape)
+                    cv2.circle(frame, center, radius, color, -1)
+                except:
+                    pass
+
         # Açı metinlerini çiz
         for angle_display in viz_config.get("angle_display", []):
             angle_name = angle_display["angle"]
@@ -314,7 +333,74 @@ class ExerciseEngine:
                 cv2.putText(frame, text, text_pos, cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
             except:
                 pass
-    
+
+    def _draw_bilateral_visualization(self, frame, landmarks, frame_shape, viz_config, bilateral_lines, bilateral_circles):
+        """
+        Draw the skeleton overlay for whichever arm is currently active, for
+        exercises done one side at a time (e.g. preacher curl on a bench).
+        `bilateral_lines`/`bilateral_circles` use side-agnostic point names
+        (e.g. "elbow", not "left_elbow") - the active side's prefix is
+        applied here at draw time.
+        """
+        active_side = self._get_active_side(viz_config)
+        prefix = f"{active_side}_"
+
+        for line in bilateral_lines or []:
+            points = line["points"]
+            color = tuple(line.get("color", [0, 255, 0]))
+            thickness = line.get("thickness", 2)
+            try:
+                p1 = self.exercise.get_landmark_coords(landmarks, prefix + points[0], frame_shape)
+                p2 = self.exercise.get_landmark_coords(landmarks, prefix + points[1], frame_shape)
+                cv2.line(frame, p1, p2, color, thickness, lineType=cv2.LINE_AA)
+            except:
+                pass
+
+        label_anchor = None
+        for circle in bilateral_circles or []:
+            point = circle["point"]
+            color = tuple(circle.get("color", [0, 255, 0]))
+            radius = circle.get("radius", 5)
+            try:
+                center = self.exercise.get_landmark_coords(landmarks, prefix + point, frame_shape)
+                cv2.circle(frame, center, radius, color, -1)
+                label_anchor = label_anchor or center
+            except:
+                pass
+
+        if label_anchor:
+            cv2.putText(
+                frame, f"{active_side.title()} arm",
+                (label_anchor[0] - 10, label_anchor[1] - 25),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.55, (255, 255, 255), 2, lineType=cv2.LINE_AA,
+            )
+
+    def _get_active_side(self, viz_config) -> str:
+        """
+        Determine which arm is currently mid-rep, so the overlay tracks
+        whichever hand is actually being used instead of a hardcoded side.
+        `rest_state` (from the YAML's visualization config) names the idle
+        state (e.g. "down"); a side counts as active whenever it's in any
+        other state. Falls back to the last active side while both are
+        resting (the brief pause between reps), and defaults to left before
+        any movement has happened yet.
+        """
+        rest_state = viz_config.get("rest_state")
+        state_left = self.exercise.current_state_left
+        state_right = self.exercise.current_state_right
+
+        left_active = state_left is not None and state_left != rest_state
+        right_active = state_right is not None and state_right != rest_state
+
+        if left_active and not right_active:
+            self._last_active_side = "left"
+        elif right_active and not left_active:
+            self._last_active_side = "right"
+        # If both (or neither) are active, keep showing whichever side was
+        # already being tracked rather than flickering between them.
+
+        return self._last_active_side
+
     def _draw_feedback(self, frame, feedback_list):
         """Feedback mesajlarını çiz."""
         y_offset = frame.shape[0] - 100  # Alt kısımdan başla
@@ -517,6 +603,18 @@ class ExerciseEngine:
                 cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), (60, 60, 120), 1,
             )
     
+    def _build_rep_record(self, side: str) -> Dict[str, Any]:
+        """
+        Snapshot of the rep that was just counted, for CSV logging:
+        rom / velocity / duration / inter_rep_pause / shakiness from the
+        fatigue detector, plus which side ("left"/"right"/"both") was used.
+        """
+        fd = getattr(self.exercise, "fatigue_detector", None)
+        record = fd.get_last_rep() if fd else {}
+        record["side"] = side
+        record["angles"] = self.exercise._computed_angles.copy() if self.exercise else {}
+        return record
+
     def get_counter(self) -> int:
         """Mevcut sayacı al."""
         if self.exercise:

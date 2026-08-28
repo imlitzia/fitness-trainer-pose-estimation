@@ -35,8 +35,10 @@ try:
     from exercises.engine import ExerciseEngine
     from exercises.loader import get_available_exercises, get_exercise_info
     from exercises.encouragement import EncouragementCoach
+    from exercises.base_exercise import BilateralExercise
     from utils.draw_text_with_background import draw_text_with_background
     from face_estimation.face_tracker import FaceTracker
+    from db.rep_logger import RepCSVLogger
     logger.info("Successfully imported pose estimation modules")
 except ImportError as e:
     logger.error(f"Failed to import required modules: {e}")
@@ -91,6 +93,21 @@ exercise_goal = 0
 sets_completed = 0
 sets_goal = 0
 workout_start_time = None
+
+# Per-rep CSV logging (opened on Start Workout, closed on Stop / completion)
+rep_csv_logger = None
+DEFAULT_CSV_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'workout_logs')
+
+
+def _close_rep_csv_logger():
+    """Flush and release the active per-rep CSV logger, if any."""
+    global rep_csv_logger
+    if rep_csv_logger is not None:
+        try:
+            rep_csv_logger.close()
+        except Exception:
+            pass
+        rep_csv_logger = None
 
 # FPS tracking
 fps_counter = 0
@@ -237,6 +254,7 @@ def generate_frames():
     global output_frame, lock, exercise_running, exercise_engine
     global exercise_goal, sets_completed, sets_goal
     global fps_counter, fps_start_time, current_fps, latest_raw_frame, latest_pose_landmarks
+    global rep_csv_logger
 
     # NO PoseEstimator here - only create when exercise starts
     pose_estimator = None
@@ -290,6 +308,20 @@ def generate_frames():
                 result = exercise_engine.process_frame(frame, results.pose_landmarks.landmark, _facial_status)
 
                 if result["success"]:
+                    # Record the rep that was just counted to the CSV file
+                    rep_record = result.get("rep_completed")
+                    if rep_record and rep_csv_logger is not None:
+                        try:
+                            rep_csv_logger.log_rep(
+                                set_number=sets_completed + 1,
+                                rep_in_set=exercise_engine.get_counter(),
+                                metrics=rep_record,
+                                angles=rep_record.get("angles") or result.get("angles", {}),
+                                form_score=result.get("form_score"),
+                            )
+                        except Exception as e:
+                            logger.warning(f"Rep CSV log failed: {e}")
+
                     # Draw status overlay
                     exercise_engine.draw_status_overlay(frame, exercise_goal, sets_goal, sets_completed)
 
@@ -306,6 +338,7 @@ def generate_frames():
                         # Check if all sets are completed
                         if sets_completed >= sets_goal:
                             exercise_running = False
+                            _close_rep_csv_logger()
                             # Final form score display
                             avg_score = exercise_engine.exercise.avg_form_score if exercise_engine.exercise else 0
                             draw_text_with_background(frame, f"WORKOUT COMPLETE! Avg Score: {avg_score}", 
@@ -463,6 +496,7 @@ def stop_camera():
     """Stop and release camera"""
     global exercise_running, latest_raw_frame, latest_pose_landmarks, _facial_status
     exercise_running = False
+    _close_rep_csv_logger()
     latest_raw_frame = None
     latest_pose_landmarks = None
     _facial_status = {}
@@ -477,12 +511,14 @@ def start_exercise():
     """Start a new exercise based on user selection"""
     global exercise_running, exercise_engine, current_exercise_type
     global exercise_goal, sets_completed, sets_goal
-    global workout_start_time
-    
+    global workout_start_time, rep_csv_logger
+
     data = request.json
     exercise_type = data.get('exercise_type')
     sets_goal = int(data.get('sets', 3))
     exercise_goal = int(data.get('reps', 10))
+    record_csv = bool(data.get('record_csv', True))
+    csv_dir = (data.get('csv_dir') or '').strip()
     
     # Initialize camera if not already done
     initialize_camera()
@@ -503,16 +539,41 @@ def start_exercise():
         return jsonify({'success': False, 'error': f'Failed to load exercise: {exercise_type}'})
     
     current_exercise_type = exercise_type
-    
+
+    # Open the per-rep CSV logger (directory chosen by the user)
+    _close_rep_csv_logger()
+    csv_file_path = None
+    if record_csv:
+        target_dir = csv_dir or DEFAULT_CSV_DIR
+        ex = exercise_engine.exercise
+        if isinstance(ex, BilateralExercise):
+            angle_keys = [f"{side}_angle" for side in ex.sides]
+        else:
+            angle_keys = list(ex.angles.keys())
+        try:
+            rep_csv_logger = RepCSVLogger(
+                target_dir, exercise_type, angle_keys,
+                sets_goal=sets_goal, rep_goal=exercise_goal,
+            )
+            csv_file_path = rep_csv_logger.filepath
+            logger.info(f"Recording reps to {csv_file_path}")
+        except Exception as e:
+            logger.error(f"Could not start rep CSV logger in '{target_dir}': {e}")
+            return jsonify({
+                'success': False,
+                'error': f"Could not write CSV to folder '{target_dir}': {e}",
+            })
+
     # Start the exercise
     exercise_running = True
-    
+
     logger.info(f"Started exercise: {exercise_type}, goal: {exercise_goal} reps x {sets_goal} sets")
-    
+
     return jsonify({
         'success': True,
         'exercise': exercise_type,
-        'info': get_exercise_info(exercise_type)
+        'info': get_exercise_info(exercise_type),
+        'csv_file': csv_file_path,
     })
 
 @app.route('/toggle_encouragement', methods=['POST'])
@@ -546,8 +607,9 @@ def stop_exercise():
         )
         
         logger.info(f"Workout stopped. Avg form score: {avg_form_score}")
-    
+
     exercise_running = False
+    _close_rep_csv_logger()
     return jsonify({'success': True})
 
 @app.route('/get_status', methods=['GET'])

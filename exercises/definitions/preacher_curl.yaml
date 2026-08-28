@@ -79,11 +79,27 @@ calibration:
   reps: 2
 
 # Görselleştirme
+# One arm at a time: bilateral_lines/bilateral_circles use side-agnostic
+# point names ("shoulder"/"elbow"/"wrist") and the engine dynamically draws
+# whichever arm is currently mid-rep (left or right), switching automatically
+# as you alternate. rest_state names the idle state so the engine knows
+# which state means "not currently curling".
 visualization:
-  lines:
-    - points: [left_shoulder, left_elbow]
+  rest_state: down
+  bilateral_lines:
+    - points: [shoulder, elbow]
       color: [0, 0, 255]
       thickness: 4
-    - points: [left_elbow, left_wrist]
+    - points: [elbow, wrist]
       color: [0, 0, 255]
       thickness: 4
+  bilateral_circles:
+    - point: shoulder
+      color: [0, 0, 255]
+      radius: 6
+    - point: elbow
+      color: [0, 0, 255]
+      radius: 8
+    - point: wrist
+      color: [0, 0, 255]
+      radius: 6

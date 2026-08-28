@@ -19,6 +19,11 @@
         </header>
         
         <div class="main-content">
+            <div class="panel-toggle-bar">
+                <button id="face-panel-toggle" class="btn toggle-btn" type="button" aria-pressed="false">
+                    🙂 Show Facial Fatigue Panel
+                </button>
+            </div>
             <div class="camera-panels">
                 <div class="video-container body-panel">
                     <h3 class="panel-title">Body Tracking</h3>
@@ -36,7 +41,7 @@
                     </div>
                 </div>
 
-                <div class="video-container face-panel">
+                <div id="face-video-panel" class="video-container face-panel hidden">
                     <h3 class="panel-title">Facial Fatigue</h3>
                     <div id="face-placeholder" class="video-placeholder">
                         <div class="placeholder-content">
@@ -88,6 +93,14 @@
                             <label for="reps">Repetitions:</label>
                             <input type="number" id="reps" min="1" max="30" value="10">
                         </div>
+                    </div>
+                    <button id="record-toggle" class="btn toggle-btn is-on" type="button" aria-pressed="true">
+                        💾 Record Workout Data (CSV): <span id="record-toggle-state">ON</span>
+                    </button>
+                    <div class="input-group" id="csv-dir-group">
+                        <label for="csv-dir">Save data to folder:</label>
+                        <input type="text" id="csv-dir" placeholder="leave blank for ./workout_logs" autocomplete="off" spellcheck="false">
+                        <p id="csv-path-hint" class="csv-path-hint"></p>
                     </div>
                     <button id="encouragement-toggle" class="btn toggle-btn is-on" type="button" aria-pressed="true">
                         🔊 AI Encouragement: <span id="encouragement-toggle-state">ON</span>
@@ -154,7 +167,7 @@
                     <div id="fatigue-messages" class="fatigue-messages hidden"></div>
                 </div>
 
-                <div class="workout-status facial-status">
+                <div id="facial-status-panel" class="workout-status facial-status hidden">
                     <h2>Facial Fatigue</h2>
                     <div class="status-display">
                         <div class="status-item">

@@ -32,6 +32,14 @@ document.addEventListener('DOMContentLoaded', function() {
     const voiceSelect = document.getElementById('voice-select');
     const toneSelect = document.getElementById('tone-select');
     const voicePreviewBtn = document.getElementById('voice-preview-btn');
+    const recordToggle = document.getElementById('record-toggle');
+    const recordToggleState = document.getElementById('record-toggle-state');
+    const csvDirGroup = document.getElementById('csv-dir-group');
+    const csvDirInput = document.getElementById('csv-dir');
+    const csvPathHint = document.getElementById('csv-path-hint');
+    const facePanelToggle = document.getElementById('face-panel-toggle');
+    const faceVideoPanel = document.getElementById('face-video-panel');
+    const facialStatusPanel = document.getElementById('facial-status-panel');
     
     // Camera elements
     const videoElement = document.getElementById('video');
@@ -62,6 +70,32 @@ document.addEventListener('DOMContentLoaded', function() {
     let encouragementEnabled = localStorage.getItem('encouragementEnabled') !== 'false'; // default ON
     let selectedVoiceURI = localStorage.getItem('encouragementVoiceURI') || '';
     let selectedTone = localStorage.getItem('encouragementTone') || 'energetic';
+    let csvRecordEnabled = localStorage.getItem('csvRecordEnabled') !== 'false'; // default ON
+    let csvDir = localStorage.getItem('csvDir') || '';
+
+    // ==================== Workout Data Recording (CSV) ====================
+    function setCsvRecordEnabled(enabled) {
+        csvRecordEnabled = enabled;
+        localStorage.setItem('csvRecordEnabled', enabled ? 'true' : 'false');
+        recordToggle.classList.toggle('is-on', enabled);
+        recordToggle.setAttribute('aria-pressed', enabled ? 'true' : 'false');
+        recordToggleState.textContent = enabled ? 'ON' : 'OFF';
+        csvDirGroup.classList.toggle('disabled', !enabled);
+    }
+
+    if (csvDirInput) {
+        csvDirInput.value = csvDir;
+        csvDirInput.addEventListener('input', function() {
+            csvDir = csvDirInput.value.trim();
+            localStorage.setItem('csvDir', csvDir);
+        });
+    }
+    if (recordToggle) {
+        recordToggle.addEventListener('click', function() {
+            setCsvRecordEnabled(!csvRecordEnabled);
+        });
+        setCsvRecordEnabled(csvRecordEnabled);
+    }
 
     // Pitch/rate presets for each tone - purely a speechSynthesis playback
     // characteristic, doesn't change the AI-generated wording itself.
@@ -373,7 +407,9 @@ document.addEventListener('DOMContentLoaded', function() {
             body: JSON.stringify({
                 exercise_type: selectedExercise,
                 sets: sets,
-                reps: reps
+                reps: reps,
+                record_csv: csvRecordEnabled,
+                csv_dir: csvDir
             }),
         })
         .then(response => response.json())
@@ -381,6 +417,16 @@ document.addEventListener('DOMContentLoaded', function() {
             if (data.success) {
                 workoutRunning = true;
                 stopBtn.disabled = false;
+
+                if (csvPathHint) {
+                    if (data.csv_file) {
+                        csvPathHint.textContent = `Recording reps to: ${data.csv_file}`;
+                        csvPathHint.classList.add('active');
+                    } else {
+                        csvPathHint.textContent = '';
+                        csvPathHint.classList.remove('active');
+                    }
+                }
 
                 startCamera();
                 
@@ -419,6 +465,9 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             if (data.success) {
+                if (csvPathHint && csvPathHint.textContent) {
+                    csvPathHint.textContent = csvPathHint.textContent.replace('Recording reps to:', 'Workout data saved to:');
+                }
                 resetWorkoutUI();
             }
         })
@@ -639,6 +688,28 @@ document.addEventListener('DOMContentLoaded', function() {
     if ('speechSynthesis' in window) {
         window.speechSynthesis.onvoiceschanged = populateVoiceList;
     }
+
+    // Facial fatigue panel - hidden by default so body tracking gets the
+    // full layout; toggleable back on.
+    let facePanelVisible = localStorage.getItem('facePanelVisible') === 'true';
+
+    function setFacePanelVisible(visible) {
+        facePanelVisible = visible;
+        localStorage.setItem('facePanelVisible', visible ? 'true' : 'false');
+        faceVideoPanel.classList.toggle('hidden', !visible);
+        facialStatusPanel.classList.toggle('hidden', !visible);
+        facePanelToggle.classList.toggle('is-on', visible);
+        facePanelToggle.setAttribute('aria-pressed', visible ? 'true' : 'false');
+        facePanelToggle.textContent = visible
+            ? '🙂 Hide Facial Fatigue Panel'
+            : '🙂 Show Facial Fatigue Panel';
+    }
+
+    facePanelToggle.addEventListener('click', function() {
+        setFacePanelVisible(!facePanelVisible);
+    });
+
+    setFacePanelVisible(facePanelVisible);
     
     function updateFatigueDisplay(data) {
         const score = data.fatigue_score ?? 100;

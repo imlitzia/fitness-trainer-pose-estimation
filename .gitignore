@@ -26,6 +26,7 @@ Thumbs.db
 output/
 data/*.db
 *.sqlite3
+workout_logs/
 
 # Secrets - never commit real API keys
 .env
