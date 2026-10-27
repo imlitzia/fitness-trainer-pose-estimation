@@ -523,7 +523,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // AI "push your limits" encouragement - fires once per set on the last rep
+    // Adaptive AI encouragement - reacts to rep pace (slowing / consistent) and the final rep
     function handleEncouragement(data) {
         // Keep the toggle in sync if it was changed elsewhere (e.g. another tab)
         if (typeof data.encouragement_enabled === 'boolean' && data.encouragement_enabled !== encouragementEnabled) {
@@ -543,7 +543,7 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         lastEncouragementTriggerId = triggerId;
-        showEncouragement(data.encouragement_message);
+        showEncouragement(data.encouragement_message, data.encouragement_situation);
     }
 
     function setEncouragementEnabled(enabled, syncToServer) {
@@ -581,7 +581,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // always starts a fresh process with the feature enabled by default.
     setEncouragementEnabled(encouragementEnabled, true);
 
-    function showEncouragement(message) {
+    function showEncouragement(message, situation) {
         encouragementText.textContent = message;
         encouragementBanner.classList.remove('hidden');
 
@@ -603,10 +603,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Hide the banner exactly when the voice actually finishes speaking,
         // rather than a fixed guess - a longer AI line shouldn't outlast it.
-        speak(message, hideBanner);
+        speak(message, hideBanner, situation);
     }
 
-    function speak(message, onDone) {
+    // Small per-situation adjustment on top of the chosen tone: a participant
+    // who is slowing down gets a softer, slower delivery; the final rep gets a lift.
+    const SITUATION_DELIVERY = {
+        slowing:    { pitch: 0.95, rate: 0.9 },
+        consistent: { pitch: 1.0,  rate: 1.0 },
+        final_rep:  { pitch: 1.05, rate: 1.05 },
+    };
+
+    function speak(message, onDone, situation) {
         if (!('speechSynthesis' in window)) {
             if (onDone) onDone();
             return;
@@ -614,8 +622,9 @@ document.addEventListener('DOMContentLoaded', function() {
         window.speechSynthesis.cancel(); // don't stack overlapping lines
         const utterance = new SpeechSynthesisUtterance(message);
         const tone = TONE_PRESETS[selectedTone] || TONE_PRESETS.energetic;
-        utterance.rate = tone.rate;
-        utterance.pitch = tone.pitch;
+        const delivery = SITUATION_DELIVERY[situation] || { pitch: 1.0, rate: 1.0 };
+        utterance.rate = tone.rate * delivery.rate;
+        utterance.pitch = tone.pitch * delivery.pitch;
 
         const voice = getSelectedVoice();
         if (voice) {

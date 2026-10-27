@@ -34,7 +34,7 @@ try:
     # NEW: Import Exercise Engine
     from exercises.engine import ExerciseEngine
     from exercises.loader import get_available_exercises, get_exercise_info
-    from exercises.encouragement import EncouragementCoach
+    from exercises.encouragement import EncouragementCoach, TTS_SAMPLE_RATE
     from exercises.base_exercise import BilateralExercise
     from utils.draw_text_with_background import draw_text_with_background
     from face_estimation.face_tracker import FaceTracker
@@ -592,6 +592,19 @@ def toggle_encouragement():
     encouragement_coach.set_enabled(enabled)
     return jsonify({'success': True, 'enabled': enabled})
 
+@app.route('/encouragement_audio/<int:trigger_id>', methods=['GET'])
+def encouragement_audio(trigger_id):
+    """
+    Spoken audio for an encouragement line, for the Unity coach avatar.
+    Raw PCM: 16-bit signed little-endian mono at the X-Sample-Rate header.
+    404 means "no voice for this one" - Unity then shows the text only.
+    """
+    audio = encouragement_coach.get_audio(trigger_id)
+    if audio is None:
+        return jsonify({'success': False, 'error': 'Audio not available'}), 404
+    return Response(audio, mimetype='application/octet-stream',
+                    headers={'X-Sample-Rate': str(TTS_SAMPLE_RATE)})
+
 @app.route('/stop_exercise', methods=['POST'])
 def stop_exercise():
     """Stop the current exercise and log the workout"""
@@ -647,13 +660,16 @@ def get_status():
         status['fatigue_messages'] = ex_status.get('messages', [])
         status['live_shakiness'] = ex_status.get('live_shakiness', 0)
 
-        # AI encouragement: fires once when the user starts the last rep of a set
+        # Adaptive AI encouragement: reacts to rep pace (slowing / consistent)
+        # and to the final rep of the set
         encouragement_coach.maybe_trigger(
             exercise_name=status['exercise_name'],
             current_reps=status['current_reps'],
             rep_goal=exercise_goal,
             current_set=status['current_set'],
             fatigue_level=status['fatigue_level'],
+            rep_durations=ex_status.get('rep_durations', []),
+            current_rep_elapsed=ex_status.get('current_rep_elapsed', 0.0),
         )
         status.update(encouragement_coach.get_status())
 

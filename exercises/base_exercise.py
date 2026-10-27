@@ -513,6 +513,9 @@ class BaseExercise:
             "form_score": self.current_form_score,
             "avg_form_score": self.avg_form_score,
             "form_grade": self.get_form_score_grade(),
+            # Rep pacing for the adaptive encouragement coach
+            "rep_durations": list(self.rep_durations),
+            "current_rep_elapsed": (time.time() - self.rep_start_time) if self.rep_start_time else 0.0,
             **self.fatigue_detector.get_status(),
         }
     
