@@ -13,8 +13,9 @@ imageio-ffmpeg>=0.4.8
 # Optional: For better chart rendering in dashboard (included via CDN)
 # matplotlib>=3.5.0
 
-# AI encouragement messages (requires OPENAI_API_KEY env var, loaded from
-# a local .env file via python-dotenv; falls back to canned messages if
-# unset or unavailable)
-openai>=1.0.0
+# Loads settings such as COQUI_TOS_AGREED from a local .env file
 python-dotenv>=1.0.0
+
+# Voice cloning (Coqui XTTS-v2) is NOT installed here: it needs torch and a
+# protobuf version that breaks MediaPipe. It lives in its own venv-tts, see
+# requirements-tts.txt and README "Voice cloning setup".

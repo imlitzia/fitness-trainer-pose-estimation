@@ -1,0 +1,9 @@
+# Voice cloning environment (venv-tts), separate from the app's venv.
+# See README "Voice cloning setup".
+coqui-tts[cpu]>=0.27
+# torch/torchaudio 2.9+ need torchcodec (and FFmpeg DLLs on Windows) for audio
+# IO; 2.8 reads the WAV voice samples with soundfile, no FFmpeg needed.
+torch>=2.2,<2.9
+torchaudio>=2.2,<2.9
+pyyaml>=6.0.0
+numpy>=1.26.0

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Voice Setup - Fitness Trainer</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/voice.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="container voice-page">
+        <header>
+            <h1>🎙️ Voice Setup</h1>
+            <p>The two voice conditions for fatigue-aware encouragement</p>
+            <nav class="nav-links">
+                <a href="/" class="nav-link">🏋️ Workout</a>
+                <a href="/dashboard" class="nav-link">📊 Dashboard</a>
+            </nav>
+        </header>
+
+        <div id="xtts-warning" class="voice-alert" hidden>
+            <strong>Voice generation is not installed.</strong>
+            Clips can't be generated until Coqui TTS is set up in <code>venv-tts</code>.
+            See <em>Voice cloning setup</em> in the README. You can still record voices now.
+        </div>
+
+        <!-- 1. Condition -->
+        <section class="voice-card">
+            <h2>1. Voice condition</h2>
+            <p class="voice-help">Both conditions say the same scripted lines at the same moments. Only the voice differs.</p>
+            <div class="condition-cards" role="radiogroup" aria-label="Voice condition">
+                <label class="condition-card">
+                    <input type="radio" name="condition" value="human">
+                    <span class="condition-title">🧑 Human voice</span>
+                    <span class="condition-desc">Cloned from a recording of someone the participant knows</span>
+                    <span class="condition-state" data-for="human"></span>
+                </label>
+                <label class="condition-card">
+                    <input type="radio" name="condition" value="ai">
+                    <span class="condition-title">🤖 AI voice</span>
+                    <span class="condition-desc">A synthetic speaker from the same voice engine</span>
+                    <span class="condition-state" data-for="ai"></span>
+                </label>
+            </div>
+        </section>
+
+        <!-- 2. Record -->
+        <section class="voice-card">
+            <h2>2. Record a familiar voice</h2>
+            <div class="record-grid">
+                <div>
+                    <div class="input-group">
+                        <label for="person-name">Person's name</label>
+                        <input type="text" id="person-name" maxlength="80" autocomplete="off" placeholder="e.g. Alex">
+                    </div>
+                    <div class="input-group">
+                        <label for="person-relationship">Relationship to the participant (optional)</label>
+                        <input type="text" id="person-relationship" maxlength="80" autocomplete="off" placeholder="e.g. friend, parent, coach">
+                    </div>
+                    <label class="consent">
+                        <input type="checkbox" id="consent">
+                        <span>The person whose voice this is has agreed to have it recorded and cloned for this study.
+                        The recording and clips stay on this computer, and can be deleted here at any time.</span>
+                    </label>
+                </div>
+                <div class="passage">
+                    <p class="voice-help">Ask them to read this aloud, warmly, as if cheering someone on. Aim for 15 to 30 seconds in a quiet room.</p>
+                    <blockquote id="passage">
+                        Hi, it's me. I'm really proud of you for getting this workout done today.
+                        Keep breathing, stay steady, and take it one rep at a time.
+                        You're stronger than you think. Come on, a few more, you can do it!
+                        That's it, nice and controlled. Great job, you finished strong.
+                    </blockquote>
+                </div>
+            </div>
+
+            <div class="recorder">
+                <button id="record-btn" class="btn primary-btn" type="button">⏺ Start recording</button>
+                <span id="record-timer" class="record-timer">0:00</span>
+                <canvas id="level-meter" class="level-meter" width="300" height="24" aria-hidden="true"></canvas>
+                <label class="upload-label">
+                    or upload a file <input type="file" id="upload-input" accept="audio/*">
+                </label>
+            </div>
+            <div id="take" class="take" hidden>
+                <audio id="take-audio" controls></audio>
+                <span id="take-info" class="take-info"></span>
+                <button id="save-btn" class="btn primary-btn" type="button">💾 Save voice</button>
+                <button id="discard-btn" class="btn secondary-btn" type="button">Discard</button>
+            </div>
+            <p id="record-status" class="csv-path-hint" role="status"></p>
+        </section>
+
+        <!-- 3. Recorded voices -->
+        <section class="voice-card">
+            <h2>3. Recorded voices</h2>
+            <p class="voice-help">Choose which voice the human condition uses, then generate its clips.
+                Generating runs on this computer's CPU and takes several minutes. The first time also downloads the voice model (about 1.8 GB).</p>
+            <div id="profile-list" class="profile-list"></div>
+        </section>
+
+        <!-- 4. AI voice -->
+        <section class="voice-card">
+            <h2>4. AI voice</h2>
+            <p class="voice-help">To compare fairly, choose a speaker of the same gender and similar age as the recorded person.</p>
+            <div class="ai-row">
+                <div class="input-group">
+                    <label for="ai-speaker">Speaker</label>
+                    <select id="ai-speaker"></select>
+                </div>
+                <div class="voice-clips" id="ai-clips"></div>
+            </div>
+        </section>
+
+        <!-- 5. Script -->
+        <section class="voice-card">
+            <h2>5. Encouragement script</h2>
+            <p class="voice-help">The lines the coach says, by fatigue state. To change the wording, edit
+                <code>voice/encouragement_script.yaml</code>, then regenerate both voices.</p>
+            <table class="script-table">
+                <thead><tr><th>State</th><th>Line</th><th>Human</th><th>AI</th></tr></thead>
+                <tbody id="script-body"></tbody>
+            </table>
+        </section>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/voice.js') }}"></script>
+</body>
+</html>

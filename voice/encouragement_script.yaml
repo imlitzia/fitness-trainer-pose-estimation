@@ -1,0 +1,46 @@
+# Fixed encouragement script, shared by BOTH voice conditions (human / AI).
+#
+# Every line is pre-generated once in each voice on the Voice Setup page
+# (/voice), so during a set the two conditions say exactly the same words and
+# only the voice differs.
+#
+# Editing a line's text marks that clip as out of date. Regenerate the clips on
+# /voice afterwards. Keep the ids stable: they are what the encouragement log
+# records.
+
+language: en   # XTTS language code (en, ja, es, fr, de, ...)
+
+states:
+  performing_well:
+    description: Good, steady pace with no fatigue signs (once per set, after the baseline reps)
+    lines:
+      - id: performing_well_1
+        text: "Great pace! Keep pushing!"
+      - id: performing_well_2
+        text: "Looking strong! Keep that rhythm!"
+
+  slowing_down:
+    description: Reps slowing, or fatigue building (velocity, range of motion, shakiness, pauses)
+    lines:
+      - id: slowing_down_1
+        text: "Take your time. Control the movement."
+      - id: slowing_down_2
+        text: "Slow and steady. Stay in control."
+
+  struggling_final:
+    description: In the last reps of the set and visibly struggling (high fatigue, or a stalling or slow rep)
+    lines:
+      - id: struggling_final_1
+        remaining: 1
+        text: "You're almost there. One more!"
+      - id: struggling_final_2
+        remaining: 2
+        text: "You're almost there. Two more!"
+
+  set_complete:
+    description: The set's rep goal was reached
+    lines:
+      - id: set_complete_1
+        text: "Excellent work. You finished strong!"
+      - id: set_complete_2
+        text: "Excellent work. That set is done!"

@@ -15,6 +15,7 @@
             <nav class="nav-links">
                 <a href="/video_analysis" class="nav-link">🎬 Video Analysis</a>
                 <a href="/dashboard" class="nav-link">📊 Dashboard</a>
+                <a href="/voice" class="nav-link">🎙️ Voice Setup</a>
             </nav>
         </header>
 
@@ -136,21 +137,14 @@
                         <p id="csv-path-hint" class="csv-path-hint"></p>
                     </div>
                     <button id="encouragement-toggle" class="btn toggle-btn is-on" type="button" aria-pressed="true">
-                        🔊 AI Encouragement: <span id="encouragement-toggle-state">ON</span>
+                        🔊 Fatigue-aware Encouragement: <span id="encouragement-toggle-state">ON</span>
                     </button>
-                    <div class="input-group voice-picker">
-                        <label for="voice-select">Voice:</label>
-                        <select id="voice-select"></select>
-                    </div>
-                    <div class="input-group voice-picker">
-                        <label for="tone-select">Tone:</label>
-                        <select id="tone-select">
-                            <option value="energetic" selected>🔥 Energetic / Hype</option>
-                            <option value="calm">🧘 Calm &amp; Supportive</option>
-                            <option value="drill_sergeant">📢 Drill Sergeant</option>
-                            <option value="coach">🏆 Motivational Coach</option>
-                        </select>
-                        <button id="voice-preview-btn" class="btn secondary-btn voice-preview-btn" type="button">▶ Preview</button>
+                    <div class="input-group voice-condition" role="radiogroup" aria-labelledby="voice-condition-label">
+                        <span id="voice-condition-label" class="voice-condition-label">Voice condition:</span>
+                        <label class="condition-option"><input type="radio" name="voice-condition" value="human"> 🧑 Human voice (cloned)</label>
+                        <label class="condition-option"><input type="radio" name="voice-condition" value="ai"> 🤖 AI voice</label>
+                        <p id="voice-condition-status" class="csv-path-hint" role="status"></p>
+                        <a href="/voice" class="voice-setup-link">🎙️ Voice setup: record a voice / generate clips</a>
                     </div>
                 </div>
                 

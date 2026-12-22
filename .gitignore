@@ -32,3 +32,8 @@ workout_logs/
 .env
 .env.*
 !.env.example
+
+# Voice cloning: recordings of real people and the clips made from them are
+# personal data - never commit them. venv-tts holds Coqui TTS + torch.
+voice_profiles/
+venv-tts/

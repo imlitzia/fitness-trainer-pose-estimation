@@ -40,6 +40,22 @@ An AI-powered web application that tracks your exercises using computer vision a
 - 🥽 **Unity VR display** of live muscle activity
 - Arduino sketch: `static/emg/myoware_emg/myoware_emg.ino`
 
+### 🗣️ Fatigue-aware Encouragement (two voice conditions)
+The coach changes what it says to match how fatigued the participant is, instead of speaking at a fixed rep:
+
+| Participant's state | Detected from | Line |
+|---|---|---|
+| Performing well | steady rep pace, no fatigue signs (once per set) | "Great pace! Keep pushing!" |
+| Slowing down | slower reps, or fatigue building (velocity, range of motion, shakiness, pauses) | "Take your time. Control the movement." |
+| Struggling with final reps | last 2 reps + high fatigue or a slow/stalling rep | "You're almost there. One more!" |
+| Completing the set | rep goal reached | "Excellent work. You finished strong!" |
+
+- 🧑 **Human voice condition**: record a person the participant knows on **🎙️ Voice Setup** (`/voice`). Their voice is cloned **locally** with Coqui XTTS-v2. The recording never leaves the computer.
+- 🤖 **AI voice condition**: a built-in XTTS-v2 synthetic speaker. Same engine, so only the voice differs.
+- 📜 **Same fixed script for both**: `voice/encouragement_script.yaml`. Every line is pre-generated in both voices and loudness-matched, so playback is instant.
+- 💾 **Logged**: each line played is saved next to the rep CSV as `<same name>_encouragement.csv`, with state, reason, condition, voice and fatigue score.
+- Switch the condition on the workout page or on `/voice`.
+
 ### 📊 Dashboard
 - 📈 **Workout Statistics** - Total workouts, reps, streaks
 - 📉 **Weekly Activity Charts** - Visualize your progress
@@ -171,6 +187,23 @@ source venv/bin/activate  # Linux/Mac
 pip install -r requirements.txt
 ```
 
+### 1b. Voice cloning setup (for the voice conditions)
+
+Coqui TTS needs torch and a protobuf version that breaks MediaPipe, so it gets its own environment next to `venv`. The app runs it as a subprocess.
+
+```bash
+python -m venv venv-tts
+venv-tts\Scripts\python -m pip install -r requirements-tts.txt   # Windows
+# or: venv-tts/bin/python -m pip install -r requirements-tts.txt  # Linux/Mac
+```
+
+Then add `COQUI_TOS_AGREED=1` to `.env`. This accepts the XTTS-v2 model licence ([Coqui Public Model License](https://coqui.ai/cpml), non-commercial use only). The first clip generation downloads the model (~1.8 GB). On a CPU, each voice's clips take a few minutes.
+
+Then open **🎙️ Voice Setup** (`/voice`):
+1. Record the familiar person reading the passage (15-30 s), with their consent, or upload a recording.
+2. Generate their clips, choose an AI speaker of similar gender and age, and generate its clips.
+3. Choose the condition: Human voice or AI voice.
+
 ### 2. Run the Application
 
 ```bash
@@ -296,6 +329,8 @@ fitness-trainer-pose-estimation/
 │   ├── 📄 base_exercise.py      # FSM engine (BaseExercise, Bilateral, Duration)
 │   ├── 📄 loader.py             # YAML loader & validator
 │   ├── 📄 engine.py             # High-level API wrapper
+│   ├── 📄 fatigue_detector.py   # Movement-based fatigue score
+│   ├── 📄 encouragement.py      # Fatigue-aware encouragement states
 │   └── 📁 definitions/          # 🎯 YAML exercise files (18 exercises)
 │       ├── squat.yaml
 │       ├── push_up.yaml
@@ -316,6 +351,13 @@ fitness-trainer-pose-estimation/
 │       ├── jumping_jack.yaml
 │       └── leg_raise.yaml
 │
+├── 📁 voice/
+│   ├── 📄 encouragement_script.yaml # Lines for each fatigue state (both conditions)
+│   ├── 📄 profiles.py           # Recorded voices, settings, clip status
+│   └── 📄 generate_clips.py     # XTTS-v2 clip generation (runs in venv-tts)
+│
+├── 📁 voice_profiles/           # Recordings + generated clips (gitignored)
+│
 ├── 📁 pose_estimation/
 │   ├── 📄 estimation.py         # MediaPipe wrapper
 │   └── 📄 angle_calculation.py  # Angle math
@@ -332,6 +374,7 @@ fitness-trainer-pose-estimation/
 │   ├── 📄 index.html            # Home - Real-time exercise tracking
 │   ├── 📄 video_analysis.html   # Video upload & analysis page
 │   ├── 📄 dashboard.html        # Stats dashboard
+│   ├── 📄 voice.html            # Voice Setup: record / generate / condition
 │   └── 📄 profile.html          # User profile & settings
 │
 └── 📁 static/
@@ -363,6 +406,13 @@ fitness-trainer-pose-estimation/
 | `/stop_exercise` | POST | Stop current exercise |
 | `/get_status` | GET | Get current rep count & form score |
 | `/exercises` | GET | List all available exercises |
+| `/voice` | GET | Voice Setup page |
+| `/api/voice/state` | GET | Condition, recorded voices, AI voice, clip status, script |
+| `/api/voice/profiles` | POST | Save a recording (multipart: `name`, `relationship`, `consent`, `audio` WAV) |
+| `/api/voice/profiles/<id>` | DELETE | Delete a recording and its clips |
+| `/api/voice/settings` | POST | Set `condition` (`human`/`ai`), `active_profile`, `ai_speaker` |
+| `/api/voice/generate/<id>` | POST | Generate a voice's clips (`_ai` = the AI voice) |
+| `/api/voice/clip/<id>/<phrase_id>` | GET | A generated clip (WAV) |
 | `/api/video/upload` | POST | Upload video for analysis |
 | `/api/video/status/<id>` | GET | Get video analysis status |
 | `/api/video/processed/<id>` | GET | Download processed video |

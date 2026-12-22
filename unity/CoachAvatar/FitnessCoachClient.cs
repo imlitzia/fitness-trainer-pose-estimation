@@ -5,8 +5,12 @@ using UnityEngine.Networking;
 
 namespace FitnessCoach
 {
-    /// <summary>Encouragement situations sent by the Python server.</summary>
-    public enum EncouragementSituation { Unknown, Slowing, Consistent, FinalRep }
+    /// <summary>
+    /// Fatigue-aware encouragement states sent by the Python server.
+    /// Member names kept from the earlier pace-only coach so Inspector fields keep their values:
+    /// Slowing = slowing_down, Consistent = performing_well, FinalRep = struggling_final.
+    /// </summary>
+    public enum EncouragementSituation { Unknown, Slowing, Consistent, FinalRep, SetComplete }
 
     /// <summary>One encouragement line, plus its voice clip if the server could synthesize one.</summary>
     public class Encouragement
@@ -32,7 +36,7 @@ namespace FitnessCoach
         [Tooltip("Seconds between /get_status polls.")]
         public float pollInterval = 0.5f;
 
-        [Tooltip("Fetch spoken audio for the avatar. Off = text only (no TTS cost).")]
+        [Tooltip("Fetch the spoken clip (in the active human/AI voice condition). Off = text only.")]
         public bool fetchVoice = true;
 
         /// <summary>Raised once per new encouragement line (voice already downloaded if available).</summary>
@@ -124,7 +128,7 @@ namespace FitnessCoach
                 req.timeout = 10;
                 yield return req.SendWebRequest();
                 if (req.result != UnityWebRequest.Result.Success)
-                    yield break; // 404 = no TTS available, text only
+                    yield break; // 404 = clip not generated for this voice condition, text only
 
                 int sampleRate = 24000;
                 int.TryParse(req.GetResponseHeader("X-Sample-Rate"), out sampleRate);
@@ -151,9 +155,10 @@ namespace FitnessCoach
         {
             switch (s)
             {
-                case "slowing": return EncouragementSituation.Slowing;
-                case "consistent": return EncouragementSituation.Consistent;
-                case "final_rep": return EncouragementSituation.FinalRep;
+                case "slowing_down": return EncouragementSituation.Slowing;
+                case "performing_well": return EncouragementSituation.Consistent;
+                case "struggling_final": return EncouragementSituation.FinalRep;
+                case "set_complete": return EncouragementSituation.SetComplete;
                 default: return EncouragementSituation.Unknown;
             }
         }

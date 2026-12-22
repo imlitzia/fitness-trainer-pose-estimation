@@ -31,9 +31,8 @@ document.addEventListener('DOMContentLoaded', function() {
     const encouragementText = document.getElementById('encouragement-text');
     const encouragementToggle = document.getElementById('encouragement-toggle');
     const encouragementToggleState = document.getElementById('encouragement-toggle-state');
-    const voiceSelect = document.getElementById('voice-select');
-    const toneSelect = document.getElementById('tone-select');
-    const voicePreviewBtn = document.getElementById('voice-preview-btn');
+    const conditionRadios = document.querySelectorAll('input[name="voice-condition"]');
+    const conditionStatus = document.getElementById('voice-condition-status');
     const recordToggle = document.getElementById('record-toggle');
     const recordToggleState = document.getElementById('record-toggle-state');
     const csvDirGroup = document.getElementById('csv-dir-group');
@@ -70,8 +69,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let lastEncouragementTriggerId = 0;
     let encouragementHideTimeout = null;
     let encouragementEnabled = localStorage.getItem('encouragementEnabled') !== 'false'; // default ON
-    let selectedVoiceURI = localStorage.getItem('encouragementVoiceURI') || '';
-    let selectedTone = localStorage.getItem('encouragementTone') || 'energetic';
+    const encouragementAudio = new Audio(); // plays the active voice condition's clips
     let csvRecordEnabled = localStorage.getItem('csvRecordEnabled') !== 'false'; // default ON
     let csvDir = localStorage.getItem('csvDir') || '';
 
@@ -99,14 +97,6 @@ document.addEventListener('DOMContentLoaded', function() {
         setCsvRecordEnabled(csvRecordEnabled);
     }
 
-    // Pitch/rate presets for each tone - purely a speechSynthesis playback
-    // characteristic, doesn't change the AI-generated wording itself.
-    const TONE_PRESETS = {
-        energetic:      { pitch: 1.1,  rate: 1.05 },
-        calm:           { pitch: 0.92, rate: 0.9 },
-        drill_sergeant: { pitch: 0.8,  rate: 1.15 },
-        coach:          { pitch: 1.0,  rate: 1.0 },
-    };
     let faceStatusInterval = null;
     let currentCategory = 'all';
     
@@ -438,6 +428,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 startCamera();
+                if (data.voice) showVoiceStatus(data.voice, true);
                 
                 // Update UI
                 const details = exerciseDetails[selectedExercise] || { name: selectedExercise };
@@ -498,8 +489,10 @@ document.addEventListener('DOMContentLoaded', function() {
         .then(response => response.json())
         .then(data => {
             if (!data.exercise_running && workoutRunning) {
-                // Workout has ended
+                // Workout has ended. The last set's "set complete" line comes in this
+                // same poll: show it after the reset so its banner isn't cleared.
                 resetWorkoutUI();
+                handleEncouragement(data);
                 return;
             }
             
@@ -530,7 +523,8 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // Adaptive AI encouragement - reacts to rep pace (slowing / consistent) and the final rep
+    // Fatigue-aware encouragement - performing well / slowing down / struggling with
+    // the final reps / set complete, spoken in the active voice condition
     function handleEncouragement(data) {
         // Keep the toggle in sync if it was changed elsewhere (e.g. another tab)
         if (typeof data.encouragement_enabled === 'boolean' && data.encouragement_enabled !== encouragementEnabled) {
@@ -546,11 +540,10 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         if (!data.encouragement_message) {
-            // Trigger fired but the background AI call hasn't finished yet - check again next poll
             return;
         }
         lastEncouragementTriggerId = triggerId;
-        showEncouragement(data.encouragement_message, data.encouragement_situation);
+        showEncouragement(data.encouragement_message, data.encouragement_situation, data.encouragement_audio_url);
     }
 
     function setEncouragementEnabled(enabled, syncToServer) {
@@ -566,9 +559,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 clearTimeout(encouragementHideTimeout);
                 encouragementHideTimeout = null;
             }
-            if ('speechSynthesis' in window) {
-                window.speechSynthesis.cancel();
-            }
+            stopVoice();
         }
 
         if (syncToServer) {
@@ -588,8 +579,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // always starts a fresh process with the feature enabled by default.
     setEncouragementEnabled(encouragementEnabled, true);
 
-    function showEncouragement(message, situation) {
+    function showEncouragement(message, situation, audioUrl) {
         encouragementText.textContent = message;
+        encouragementBanner.dataset.situation = situation || '';
         encouragementBanner.classList.remove('hidden');
 
         if (encouragementHideTimeout) {
@@ -604,115 +596,102 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         };
 
-        // Safety net in case the browser never fires the utterance's end/error
-        // event (rare, but keeps the banner from getting stuck forever).
+        // Safety net in case the audio never fires its end/error event
         encouragementHideTimeout = setTimeout(hideBanner, 15000);
 
-        // Hide the banner exactly when the voice actually finishes speaking,
-        // rather than a fixed guess - a longer AI line shouldn't outlast it.
-        speak(message, hideBanner, situation);
+        // Hide the banner exactly when the voice finishes speaking
+        speak(message, audioUrl, hideBanner);
     }
 
-    // Small per-situation adjustment on top of the chosen tone: a participant
-    // who is slowing down gets a softer, slower delivery; the final rep gets a lift.
-    const SITUATION_DELIVERY = {
-        slowing:    { pitch: 0.95, rate: 0.9 },
-        consistent: { pitch: 1.0,  rate: 1.0 },
-        final_rep:  { pitch: 1.05, rate: 1.05 },
-    };
+    function stopVoice() {
+        encouragementAudio.pause();
+        encouragementAudio.onended = encouragementAudio.onerror = null;
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+        }
+    }
 
-    function speak(message, onDone, situation) {
-        if (!('speechSynthesis' in window)) {
-            if (onDone) onDone();
+    // Plays the pre-generated clip of the active condition (cloned human voice
+    // or AI voice). Without one - clips not generated yet - the browser's own
+    // speech says the line, and the encouragement CSV records that fallback.
+    function speak(message, audioUrl, onDone) {
+        stopVoice(); // never stack overlapping lines
+        const done = () => { if (onDone) onDone(); };
+
+        if (audioUrl) {
+            // A failed clip fires both the error event and a rejected play(): fall back once
+            let fellBack = false;
+            const fallBack = reason => {
+                if (fellBack) return;
+                fellBack = true;
+                console.warn('Encouragement clip failed, using browser speech:', audioUrl, reason);
+                speakWithBrowser(message, done);
+            };
+            encouragementAudio.src = audioUrl;
+            encouragementAudio.onended = done;
+            encouragementAudio.onerror = () => fallBack('load error');
+            encouragementAudio.play().catch(error => {
+                // AbortError = a newer line replaced this one; nothing to fall back for
+                if (error.name !== 'AbortError') fallBack(error);
+            });
             return;
         }
-        window.speechSynthesis.cancel(); // don't stack overlapping lines
+        speakWithBrowser(message, done);
+    }
+
+    function speakWithBrowser(message, onDone) {
+        if (!('speechSynthesis' in window)) {
+            onDone();
+            return;
+        }
         const utterance = new SpeechSynthesisUtterance(message);
-        const tone = TONE_PRESETS[selectedTone] || TONE_PRESETS.energetic;
-        const delivery = SITUATION_DELIVERY[situation] || { pitch: 1.0, rate: 1.0 };
-        utterance.rate = tone.rate * delivery.rate;
-        utterance.pitch = tone.pitch * delivery.pitch;
-
-        const voice = getSelectedVoice();
-        if (voice) {
-            utterance.voice = voice;
-        }
-
-        if (onDone) {
-            utterance.onend = onDone;
-            utterance.onerror = onDone;
-        }
-
+        utterance.onend = onDone;
+        utterance.onerror = onDone;
         window.speechSynthesis.speak(utterance);
     }
 
-    function getSelectedVoice() {
-        const voices = window.speechSynthesis.getVoices();
-        if (!voices.length) {
-            return null;
+    // ==================== Voice condition (human clone / AI) ====================
+    function showVoiceStatus(voice, atStart) {
+        conditionRadios.forEach(radio => { radio.checked = radio.value === voice.condition; });
+        const clips = voice.clips || { ready: 0, total: 0, complete: false };
+        const who = voice.condition === 'human' ? `Human voice: ${voice.label}` : `AI voice: ${voice.label}`;
+        if (voice.condition === 'human' && !voice.target) {
+            conditionStatus.textContent = '⚠ No recorded voice selected. Open Voice setup to record one.';
+        } else if (!clips.complete) {
+            conditionStatus.textContent = `⚠ ${who} - ${clips.ready}/${clips.total} clips generated. ` +
+                'Missing lines use the browser voice. Generate them in Voice setup.';
+        } else {
+            conditionStatus.textContent = `${who} - all ${clips.total} lines ready.`;
         }
-        return voices.find(v => v.voiceURI === selectedVoiceURI) || null;
+        conditionStatus.classList.toggle('error-text', !clips.complete);
+        conditionStatus.classList.toggle('active', Boolean(clips.complete));
+        if (atStart && !clips.complete) {
+            console.warn('Workout started without every clip for the voice condition:', voice);
+        }
     }
 
-    // Voice picker: browsers load the voice list asynchronously, so populate
-    // both immediately and again when the list becomes available/changes.
-    function populateVoiceList() {
-        const voices = window.speechSynthesis.getVoices();
-        if (!voices.length) {
-            return;
-        }
-
-        // English voices first (most relevant for this app), rest after
-        const sorted = [...voices].sort((a, b) => {
-            const aEn = a.lang.startsWith('en') ? 0 : 1;
-            const bEn = b.lang.startsWith('en') ? 0 : 1;
-            if (aEn !== bEn) return aEn - bEn;
-            return a.name.localeCompare(b.name);
-        });
-
-        voiceSelect.innerHTML = '';
-        sorted.forEach(voice => {
-            const option = document.createElement('option');
-            option.value = voice.voiceURI;
-            option.textContent = `${voice.name} (${voice.lang})`;
-            voiceSelect.appendChild(option);
-        });
-
-        // Restore saved choice if still available, otherwise default to the first (best) voice
-        const hasSaved = selectedVoiceURI && sorted.some(v => v.voiceURI === selectedVoiceURI);
-        if (!hasSaved) {
-            selectedVoiceURI = sorted[0].voiceURI;
-            localStorage.setItem('encouragementVoiceURI', selectedVoiceURI);
-        }
-        voiceSelect.value = selectedVoiceURI;
+    function loadVoiceCondition() {
+        fetch('/api/voice/state')
+            .then(response => response.json())
+            .then(data => { if (data.success) showVoiceStatus(data.active_voice); })
+            .catch(error => console.error('Error loading voice condition:', error));
     }
 
-    voiceSelect.addEventListener('change', function() {
-        selectedVoiceURI = voiceSelect.value;
-        localStorage.setItem('encouragementVoiceURI', selectedVoiceURI);
-    });
+    conditionRadios.forEach(radio => radio.addEventListener('change', function() {
+        fetch('/api/voice/settings', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ condition: radio.value }),
+        })
+            .then(response => response.json())
+            .then(data => {
+                if (data.success) showVoiceStatus(data.active_voice);
+                else alert('Could not change the voice condition: ' + data.error);
+            })
+            .catch(error => console.error('Error changing voice condition:', error));
+    }));
 
-    toneSelect.value = selectedTone;
-    toneSelect.addEventListener('change', function() {
-        selectedTone = toneSelect.value;
-        localStorage.setItem('encouragementTone', selectedTone);
-    });
-
-    const PREVIEW_LINES = {
-        energetic: "Last rep - push your limits! You've got this!",
-        calm: "You're doing great. One more rep, nice and steady.",
-        drill_sergeant: "Last rep! No excuses - finish it now!",
-        coach: "This is your moment. Bring it home, champion.",
-    };
-
-    voicePreviewBtn.addEventListener('click', function() {
-        speak(PREVIEW_LINES[selectedTone] || PREVIEW_LINES.energetic);
-    });
-
-    populateVoiceList();
-    if ('speechSynthesis' in window) {
-        window.speechSynthesis.onvoiceschanged = populateVoiceList;
-    }
+    loadVoiceCondition();
 
     // Facial fatigue panel - hidden by default so body tracking gets the
     // full layout; toggleable back on.
@@ -863,7 +842,7 @@ document.addEventListener('DOMContentLoaded', function() {
             clearTimeout(encouragementHideTimeout);
             encouragementHideTimeout = null;
         }
-        // Intentionally NOT cancelling speechSynthesis here - let any
+        // Intentionally NOT stopping the voice here - let any
         // in-progress encouragement line (e.g. triggered on the final rep)
         // keep playing to completion even after the set/workout ends,
         // instead of cutting the voice off mid-sentence.

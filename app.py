@@ -34,7 +34,8 @@ try:
     # NEW: Import Exercise Engine
     from exercises.engine import ExerciseEngine
     from exercises.loader import get_available_exercises, get_exercise_info
-    from exercises.encouragement import EncouragementCoach, TTS_SAMPLE_RATE
+    from exercises.encouragement import EncouragementCoach
+    from voice import profiles as voice_profiles
     from exercises.base_exercise import BilateralExercise
     from utils.draw_text_with_background import draw_text_with_background
     from face_estimation.face_tracker import FaceTracker
@@ -87,7 +88,7 @@ _face_tracker_lock = threading.Lock()
 _facial_status = {}
 exercise_running = False
 exercise_engine = ExerciseEngine()  # NEW: Global exercise engine
-encouragement_coach = EncouragementCoach()  # AI "push your limits" hype lines
+encouragement_coach = EncouragementCoach(voice_profiles.script_lines)  # fatigue-aware encouragement
 current_exercise_type = None
 exercise_goal = 0
 sets_completed = 0
@@ -102,6 +103,54 @@ DEFAULT_CSV_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'work
 # the EMG recording belongs to (None when CSV recording is off)
 rep_events = []
 workout_csv_path = None
+
+# Every encouragement line played during the workout, with the voice condition,
+# saved next to the rep CSV as <same name>_encouragement.csv
+ENCOURAGEMENT_CSV_FIELDS = [
+    'unix_ms', 'time', 'set', 'rep', 'remaining', 'state', 'phrase_id', 'text', 'reason',
+    'condition', 'voice', 'audio_file', 'fatigue_score', 'fatigue_level', 'velocity_ratio',
+]
+encouragement_csv_path = None
+encouragement_csv_lock = threading.Lock()
+
+
+def _log_encouragement(event):
+    """EncouragementCoach.on_fire: record which line was played, in which voice and why."""
+    voice = voice_profiles.resolve_voice()
+    clip = voice_profiles.clip_path(voice['target'], event['phrase_id']) if voice['target'] else None
+    row = {
+        **event,
+        'set': event.get('set_number'),
+        'time': time.strftime('%H:%M:%S', time.localtime(event['unix_ms'] / 1000)),
+        'condition': voice['condition'],
+        'voice': voice['label'],
+        'audio_file': os.path.relpath(clip, voice_profiles.PROFILES_DIR) if clip else '(browser speech fallback)',
+    }
+    path = encouragement_csv_path
+    if path is None:
+        return
+    import csv
+    with encouragement_csv_lock:
+        new_file = not os.path.exists(path)
+        with open(path, 'a', newline='', encoding='utf-8') as f:
+            writer = csv.DictWriter(f, fieldnames=ENCOURAGEMENT_CSV_FIELDS, extrasaction='ignore')
+            if new_file:
+                writer.writeheader()
+            writer.writerow(row)
+
+
+encouragement_coach.on_fire = _log_encouragement
+
+
+def _encouragement_audio_url(phrase_id):
+    """URL of the active condition's clip for a script line, or None if it isn't generated."""
+    voice = voice_profiles.resolve_voice()
+    if not phrase_id or not voice['target']:
+        return None
+    clip = voice_profiles.clip_path(voice['target'], phrase_id)
+    if not clip:
+        return None
+    return f"/api/voice/clip/{voice['target']}/{phrase_id}?v={int(os.path.getmtime(clip))}"
 
 
 def _close_rep_csv_logger():
@@ -345,6 +394,13 @@ def generate_frames():
                     current_counter = exercise_engine.get_counter()
                     if current_counter >= exercise_goal:
                         sets_completed += 1
+                        finished = exercise_engine.get_status()  # before reset() clears the fatigue data
+                        encouragement_coach.on_set_complete(
+                            set_number=sets_completed,
+                            reps=current_counter,
+                            fatigue_score=finished.get('fatigue_score', 100),
+                            fatigue_level=finished.get('fatigue_level', 'fresh'),
+                        )
                         exercise_engine.reset()
 
                         # Check if all sets are completed
@@ -473,6 +529,103 @@ def save_emg():
     return jsonify({'success': True, 'file': path})
 
 
+# ==================== Voice conditions (human clone / AI) ====================
+
+@app.route('/voice')
+def voice_page():
+    """Record a familiar person's voice, pick the AI voice, generate both voices' clips."""
+    return render_template('voice.html')
+
+
+def _voice_error(e, code=400):
+    return jsonify({'success': False, 'error': str(e)}), code
+
+
+@app.route('/api/voice/state', methods=['GET'])
+def voice_state():
+    settings = voice_profiles.get_settings()
+    return jsonify({
+        'success': True,
+        'settings': settings,
+        'active_voice': voice_profiles.resolve_voice(),
+        'profiles': voice_profiles.list_profiles(),
+        'ai': {'speaker': settings['ai_speaker'], 'speakers': voice_profiles.AI_SPEAKERS,
+               'clips': voice_profiles.clip_status(voice_profiles.AI_ID),
+               'job': voice_profiles.job_status(voice_profiles.AI_ID)},
+        'script': voice_profiles.load_script(),
+        'xtts_installed': voice_profiles.xtts_installed(),
+        'min_sample_sec': voice_profiles.MIN_SAMPLE_SEC,
+    })
+
+
+@app.route('/api/voice/profiles', methods=['POST'])
+def voice_create_profile():
+    audio = request.files.get('audio')
+    if audio is None:
+        return _voice_error('No recording received')
+    try:
+        meta = voice_profiles.create_profile(
+            request.form.get('name', ''), request.form.get('relationship', ''),
+            audio.read(), request.form.get('consent') == 'true')
+    except ValueError as e:
+        return _voice_error(e)
+    logger.info(f"Created voice profile {meta['id']} ({meta['sample_sec']}s)")
+    return jsonify({'success': True, 'profile': meta})
+
+
+@app.route('/api/voice/profiles/<pid>', methods=['DELETE'])
+def voice_delete_profile(pid):
+    try:
+        voice_profiles.delete_profile(pid)
+    except ValueError as e:
+        return _voice_error(e, 404)
+    logger.info(f"Deleted voice profile {pid} and its recording")
+    return jsonify({'success': True})
+
+
+@app.route('/api/voice/settings', methods=['POST'])
+def voice_settings():
+    data = request.json or {}
+    changes = {k: data[k] for k in ('condition', 'active_profile', 'ai_speaker') if k in data}
+    try:
+        settings = voice_profiles.update_settings(**changes)
+    except ValueError as e:
+        return _voice_error(e)
+    return jsonify({'success': True, 'settings': settings, 'active_voice': voice_profiles.resolve_voice()})
+
+
+@app.route('/api/voice/generate/<target>', methods=['POST'])
+def voice_generate(target):
+    if not voice_profiles.valid_target(target):
+        return _voice_error('Invalid voice id', 404)
+    try:
+        job = voice_profiles.start_job(target)
+    except ValueError as e:
+        return _voice_error(e, 404)
+    except RuntimeError as e:
+        return _voice_error(e, 409)
+    return jsonify({'success': True, 'job': job})
+
+
+@app.route('/api/voice/sample/<pid>', methods=['GET'])
+def voice_sample(pid):
+    from flask import send_file
+    if not voice_profiles.get_profile(pid):
+        return _voice_error('No such voice profile', 404)
+    return send_file(voice_profiles.sample_path(pid), mimetype='audio/wav', max_age=0)
+
+
+@app.route('/api/voice/clip/<target>/<phrase_id>', methods=['GET'])
+def voice_clip(target, phrase_id):
+    from flask import send_file
+    if not voice_profiles.valid_target(target):
+        return _voice_error('Invalid voice id', 404)
+    clip = voice_profiles.clip_path(target, phrase_id)
+    if not clip:
+        return _voice_error('Clip not generated', 404)
+    return send_file(clip, mimetype='audio/wav', max_age=3600)
+
+
 @app.route('/dashboard')
 def dashboard():
     """Dashboard page with workout statistics"""
@@ -553,7 +706,7 @@ def start_exercise():
     """Start a new exercise based on user selection"""
     global exercise_running, exercise_engine, current_exercise_type
     global exercise_goal, sets_completed, sets_goal
-    global workout_start_time, rep_csv_logger, rep_events, workout_csv_path
+    global workout_start_time, rep_csv_logger, rep_events, workout_csv_path, encouragement_csv_path
 
     data = request.json
     exercise_type = data.get('exercise_type')
@@ -594,6 +747,7 @@ def start_exercise():
     _close_rep_csv_logger()
     rep_events = []
     workout_csv_path = None
+    encouragement_csv_path = None
     csv_file_path = None
     if record_csv:
         target_dir = csv_dir or DEFAULT_CSV_DIR
@@ -609,6 +763,7 @@ def start_exercise():
             )
             csv_file_path = rep_csv_logger.filepath
             workout_csv_path = csv_file_path
+            encouragement_csv_path = os.path.splitext(csv_file_path)[0] + '_encouragement.csv'
             logger.info(f"Recording reps to {csv_file_path}")
         except Exception as e:
             logger.error(f"Could not start rep CSV logger in '{target_dir}': {e}")
@@ -627,6 +782,7 @@ def start_exercise():
         'exercise': exercise_type,
         'info': get_exercise_info(exercise_type),
         'csv_file': csv_file_path,
+        'voice': voice_profiles.resolve_voice(),
     })
 
 @app.route('/toggle_encouragement', methods=['POST'])
@@ -640,15 +796,23 @@ def toggle_encouragement():
 @app.route('/encouragement_audio/<int:trigger_id>', methods=['GET'])
 def encouragement_audio(trigger_id):
     """
-    Spoken audio for an encouragement line, for the Unity coach avatar.
+    Spoken audio for an encouragement line, for the Unity coach avatar: the
+    active voice condition's pre-generated clip.
     Raw PCM: 16-bit signed little-endian mono at the X-Sample-Rate header.
     404 means "no voice for this one" - Unity then shows the text only.
     """
-    audio = encouragement_coach.get_audio(trigger_id)
-    if audio is None:
+    import wave
+    status = encouragement_coach.get_status()
+    voice = voice_profiles.resolve_voice()
+    clip = None
+    if trigger_id == status['encouragement_trigger_id'] and voice['target']:
+        clip = voice_profiles.clip_path(voice['target'], status['encouragement_phrase_id'])
+    if not clip:
         return jsonify({'success': False, 'error': 'Audio not available'}), 404
-    return Response(audio, mimetype='application/octet-stream',
-                    headers={'X-Sample-Rate': str(TTS_SAMPLE_RATE)})
+    with wave.open(clip) as w:
+        rate, pcm = w.getframerate(), w.readframes(w.getnframes())
+    return Response(pcm, mimetype='application/octet-stream',
+                    headers={'X-Sample-Rate': str(rate)})
 
 @app.route('/stop_exercise', methods=['POST'])
 def stop_exercise():
@@ -705,18 +869,18 @@ def get_status():
         status['fatigue_messages'] = ex_status.get('messages', [])
         status['live_shakiness'] = ex_status.get('live_shakiness', 0)
 
-        # Adaptive AI encouragement: reacts to rep pace (slowing / consistent)
-        # and to the final rep of the set
+        # Fatigue-aware encouragement: performing well / slowing down /
+        # struggling with the final reps (set completion fires from the frame loop)
         encouragement_coach.maybe_trigger(
-            exercise_name=status['exercise_name'],
             current_reps=status['current_reps'],
             rep_goal=exercise_goal,
             current_set=status['current_set'],
+            fatigue_score=status['fatigue_score'],
             fatigue_level=status['fatigue_level'],
+            fatigue_signals=status['fatigue_signals'],
             rep_durations=ex_status.get('rep_durations', []),
             current_rep_elapsed=ex_status.get('current_rep_elapsed', 0.0),
         )
-        status.update(encouragement_coach.get_status())
 
         # Flatten the movement signals Unity polls for (only populated once
         # enough reps have been recorded to compare against a baseline).
@@ -728,6 +892,12 @@ def get_status():
         rom = signals.get('rom') if isinstance(signals, dict) else None
         status['rep_velocity'] = velocity.get('current_deg_per_sec', 0) if velocity else 0
         status['rom_deg'] = rom.get('current_deg', 0) if rom else 0
+
+    # Outside the running check: the last set's "set complete" line arrives
+    # in the same poll that reports the workout has ended
+    status.update(encouragement_coach.get_status())
+    status['encouragement_audio_url'] = _encouragement_audio_url(status['encouragement_phrase_id'])
+    status['voice_condition'] = voice_profiles.get_settings()['condition']
 
     if _facial_status:
         status['facial_fatigue_score'] = _facial_status.get('facial_fatigue_score', 100)

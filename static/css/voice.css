@@ -1,0 +1,296 @@
+.voice-page {
+    max-width: 1000px;
+}
+
+.voice-card {
+    background: #fff;
+    border-radius: 8px;
+    padding: 20px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.voice-card h2 {
+    margin-bottom: 8px;
+}
+
+.voice-help {
+    color: #666;
+    font-size: 0.9rem;
+    margin-bottom: 12px;
+}
+
+.voice-alert {
+    background: #fff4e5;
+    border: 1px solid #f0b46a;
+    color: #7a4b00;
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin-bottom: 20px;
+}
+
+.condition-cards {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.condition-card {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px 16px;
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    cursor: pointer;
+    margin: 0;
+}
+
+.condition-card:has(input:checked) {
+    border-color: #3498db;
+    background: #f0f8ff;
+}
+
+.condition-card input {
+    position: absolute;
+    opacity: 0;
+}
+
+.condition-card:has(input:focus-visible) {
+    outline: 3px solid #85c1e9;
+}
+
+.condition-title {
+    font-weight: 700;
+    font-size: 1.05rem;
+}
+
+.condition-desc {
+    color: #666;
+    font-size: 0.85rem;
+}
+
+.condition-state {
+    font-size: 0.85rem;
+    margin-top: 4px;
+}
+
+.ok-text { color: #27ae60; }
+.warn-text { color: #c0392b; }
+
+.record-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+}
+
+.record-grid .input-group {
+    margin-bottom: 10px;
+}
+
+.consent {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    font-size: 0.85rem;
+    color: #444;
+    margin: 0;
+}
+
+.consent input {
+    margin-top: 3px;
+}
+
+.passage blockquote {
+    background: #f7f9fb;
+    border-left: 4px solid #3498db;
+    padding: 12px 14px;
+    line-height: 1.6;
+    font-size: 0.95rem;
+}
+
+.recorder,
+.take {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 16px;
+}
+
+.recorder .btn,
+.take .btn {
+    flex: 0 0 auto;
+}
+
+#record-btn.recording {
+    background-color: #e74c3c;
+}
+
+.record-timer {
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    min-width: 3em;
+}
+
+.level-meter {
+    width: 300px;
+    height: 24px;
+    background: #eee;
+    border-radius: 4px;
+}
+
+.upload-label {
+    font-size: 0.85rem;
+    color: #666;
+    margin: 0;
+}
+
+.take-info {
+    font-size: 0.85rem;
+    color: #444;
+}
+
+.profile-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.profile {
+    display: grid;
+    grid-template-columns: auto 1fr auto;
+    align-items: center;
+    gap: 6px 14px;
+    padding: 12px 14px;
+    border: 1px solid #e3e3e3;
+    border-radius: 8px;
+}
+
+.profile.active {
+    border-color: #3498db;
+    background: #f0f8ff;
+}
+
+.profile-name {
+    font-weight: 700;
+}
+
+.profile-meta {
+    font-size: 0.8rem;
+    color: #777;
+}
+
+.profile-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.profile-actions .btn,
+.voice-clips .btn {
+    flex: 0 0 auto;
+    padding: 7px 12px;
+    font-size: 0.85rem;
+}
+
+.profile audio {
+    height: 32px;
+}
+
+.voice-clips {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+}
+
+.progress {
+    flex: 1 1 200px;
+    height: 8px;
+    background: #eee;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.progress > span {
+    display: block;
+    height: 100%;
+    background: #3498db;
+    transition: width 0.4s;
+}
+
+.ai-row {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 16px;
+    align-items: end;
+}
+
+.ai-row select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 5px;
+    border: 1px solid #ccc;
+}
+
+.script-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9rem;
+}
+
+.script-table th,
+.script-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid #eee;
+    vertical-align: middle;
+}
+
+.script-table .state-name {
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.script-table .state-desc {
+    display: block;
+    font-weight: 400;
+    color: #888;
+    font-size: 0.8rem;
+    white-space: normal;
+}
+
+.play-btn {
+    border: 1px solid #ccc;
+    background: #fff;
+    border-radius: 50%;
+    width: 32px;
+    height: 32px;
+    cursor: pointer;
+}
+
+.play-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+.empty-note {
+    color: #888;
+    font-size: 0.9rem;
+}
+
+@media (max-width: 720px) {
+    .condition-cards,
+    .record-grid,
+    .ai-row {
+        grid-template-columns: 1fr;
+    }
+    .profile {
+        grid-template-columns: 1fr;
+    }
+}

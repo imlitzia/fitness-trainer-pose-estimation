@@ -20,6 +20,7 @@ namespace FitnessCoach
         public string slowingTrigger = "Reassure";   // e.g. calm nod / open palms
         public string consistentTrigger = "ThumbsUp";
         public string finalRepTrigger = "Cheer";     // e.g. fist pump / clap
+        public string setCompleteTrigger = "Cheer";  // e.g. applause
         [Tooltip("Animator bool held true while the coach is speaking (talking idle).")]
         public string talkingBool = "Talking";
 
@@ -118,6 +119,7 @@ namespace FitnessCoach
                 case EncouragementSituation.Slowing: return slowingTrigger;
                 case EncouragementSituation.Consistent: return consistentTrigger;
                 case EncouragementSituation.FinalRep: return finalRepTrigger;
+                case EncouragementSituation.SetComplete: return setCompleteTrigger;
                 default: return null;
             }
         }

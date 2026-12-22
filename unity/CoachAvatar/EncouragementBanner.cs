@@ -32,6 +32,7 @@ namespace FitnessCoach
         public Color slowingColor = new Color(0.20f, 0.45f, 0.85f, 0.85f);    // calm blue
         public Color consistentColor = new Color(0.15f, 0.65f, 0.35f, 0.85f); // green
         public Color finalRepColor = new Color(0.90f, 0.40f, 0.10f, 0.90f);   // orange
+        public Color setCompleteColor = new Color(0.55f, 0.25f, 0.70f, 0.90f); // purple
         public Color defaultColor = new Color(0.10f, 0.10f, 0.10f, 0.80f);
 
         CanvasGroup _group;
@@ -84,6 +85,7 @@ namespace FitnessCoach
                 case EncouragementSituation.Slowing: return slowingColor;
                 case EncouragementSituation.Consistent: return consistentColor;
                 case EncouragementSituation.FinalRep: return finalRepColor;
+                case EncouragementSituation.SetComplete: return setCompleteColor;
                 default: return defaultColor;
             }
         }
@@ -93,8 +95,9 @@ namespace FitnessCoach
             switch (s)
             {
                 case EncouragementSituation.Slowing: return "Take your time";
-                case EncouragementSituation.Consistent: return "Steady pace";
-                case EncouragementSituation.FinalRep: return "Final rep";
+                case EncouragementSituation.Consistent: return "Great pace";
+                case EncouragementSituation.FinalRep: return "Almost there";
+                case EncouragementSituation.SetComplete: return "Set complete";
                 default: return "";
             }
         }
