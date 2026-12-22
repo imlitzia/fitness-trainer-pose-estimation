@@ -441,6 +441,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 
                 // Update UI
                 const details = exerciseDetails[selectedExercise] || { name: selectedExercise };
+                // emg_link.js records EMG alongside the workout
+                document.dispatchEvent(new CustomEvent('workout:start', {
+                    detail: {
+                        exercise: details.name,
+                        side: armSelectGroup.classList.contains('hidden') ? 'both' : armSelect.value
+                    }
+                }));
                 currentExercise.textContent = details.name;
                 currentSet.textContent = `1 / ${sets}`;
                 currentReps.textContent = `0 / ${reps}`;
@@ -826,6 +833,7 @@ document.addEventListener('DOMContentLoaded', function() {
     // Reset UI after workout ends
     function resetWorkoutUI() {
         workoutRunning = false;
+        document.dispatchEvent(new CustomEvent('workout:stop'));
         startBtn.disabled = false;
         stopBtn.disabled = true;
         

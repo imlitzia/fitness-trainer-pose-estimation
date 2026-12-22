@@ -17,8 +17,18 @@
                 <a href="/dashboard" class="nav-link">📊 Dashboard</a>
             </nav>
         </header>
+
+        <div class="view-tabs" role="tablist">
+            <button id="tab-workout" class="view-tab active" type="button" role="tab" aria-selected="true" aria-controls="view-workout">🏋️ Workout</button>
+            <button id="tab-emg" class="view-tab" type="button" role="tab" aria-selected="false" aria-controls="view-emg">💪 Muscle (EMG)</button>
+        </div>
+
+        <!-- Both views stay loaded, so switching tabs never drops the camera or the EMG sensor -->
+        <div id="view-emg" class="emg-view" role="tabpanel" aria-labelledby="tab-emg" hidden>
+            <iframe id="emg-frame" src="/emg" title="EMG monitor" allow="serial"></iframe>
+        </div>
         
-        <div class="main-content">
+        <div id="view-workout" class="main-content" role="tabpanel" aria-labelledby="tab-workout">
             <div class="panel-toggle-bar">
                 <button id="face-panel-toggle" class="btn toggle-btn" type="button" aria-pressed="false">
                     🙂 Show Facial Fatigue Panel
@@ -54,6 +64,20 @@
                 </div>
             </div>
             
+            <section class="emg-strip" aria-label="Live muscle activity">
+                <div class="emg-reading">
+                    <span class="status-label">Muscle activity</span>
+                    <span id="emg-value" class="emg-value">--</span>
+                    <span id="emg-state" class="emg-state">Sensor not connected</span>
+                </div>
+                <canvas id="emg-trace" class="emg-trace" aria-hidden="true"></canvas>
+                <div class="emg-options">
+                    <label><input type="checkbox" id="emg-auto-record"> Record EMG with workout</label>
+                    <button id="emg-open" class="btn primary-btn" type="button">Set up sensor</button>
+                </div>
+                <p id="emg-saved" class="csv-path-hint" role="status"></p>
+            </section>
+
             <div class="controls">
                 <div class="exercise-selection">
                     <h2>Select Exercise <span id="exercise-count" class="exercise-count"></span></h2>
@@ -204,6 +228,7 @@
         </div>
     </div>
     
+    <script src="{{ url_for('static', filename='js/emg_link.js') }}"></script>
     <script src="{{ url_for('static', filename='js/script.js') }}"></script>
 </body>
 </html>

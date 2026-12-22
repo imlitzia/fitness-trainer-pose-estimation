@@ -98,6 +98,11 @@ workout_start_time = None
 rep_csv_logger = None
 DEFAULT_CSV_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'workout_logs')
 
+# EMG link: when each rep of the current workout was counted, and which rep CSV
+# the EMG recording belongs to (None when CSV recording is off)
+rep_events = []
+workout_csv_path = None
+
 
 def _close_rep_csv_logger():
     """Flush and release the active per-rep CSV logger, if any."""
@@ -310,6 +315,13 @@ def generate_frames():
                 if result["success"]:
                     # Record the rep that was just counted to the CSV file
                     rep_record = result.get("rep_completed")
+                    if rep_record:
+                        rep_events.append({
+                            'unix_ms': int(time.time() * 1000),
+                            'set': sets_completed + 1,
+                            'rep': exercise_engine.get_counter(),
+                            'side': rep_record.get('side', 'both'),
+                        })
                     if rep_record and rep_csv_logger is not None:
                         try:
                             rep_csv_logger.log_rep(
@@ -431,6 +443,36 @@ def index():
         logger.error(f"Error rendering index: {e}")
         return f"Error rendering template: {str(e)}", 500
 
+@app.route('/emg')
+def emg():
+    """MyoWare EMG monitor. Shown as a tab on the home page; also works on its own."""
+    return app.send_static_file('emg/emg.html')
+
+
+@app.route('/rep_events', methods=['GET'])
+def get_rep_events():
+    """Times of the reps counted by the camera, for marking them in the EMG recording."""
+    return jsonify(rep_events)
+
+
+@app.route('/save_emg', methods=['POST'])
+def save_emg():
+    """Save the workout's EMG recording next to its rep CSV, as <same name>_emg.csv."""
+    if request.mimetype != 'text/csv':
+        return jsonify({'success': False, 'error': 'Expected text/csv'}), 415
+    if workout_csv_path is None:
+        return jsonify({'success': False, 'error': 'CSV recording is off'}), 409
+    path = os.path.splitext(workout_csv_path)[0] + '_emg.csv'
+    try:
+        with open(path, 'xb') as f:  # never overwrite an existing recording
+            f.write(request.get_data())
+    except OSError as e:
+        logger.error(f"Could not save EMG CSV '{path}': {e}")
+        return jsonify({'success': False, 'error': str(e)}), 500
+    logger.info(f"Saved EMG recording to {path}")
+    return jsonify({'success': True, 'file': path})
+
+
 @app.route('/dashboard')
 def dashboard():
     """Dashboard page with workout statistics"""
@@ -511,7 +553,7 @@ def start_exercise():
     """Start a new exercise based on user selection"""
     global exercise_running, exercise_engine, current_exercise_type
     global exercise_goal, sets_completed, sets_goal
-    global workout_start_time, rep_csv_logger
+    global workout_start_time, rep_csv_logger, rep_events, workout_csv_path
 
     data = request.json
     exercise_type = data.get('exercise_type')
@@ -550,6 +592,8 @@ def start_exercise():
 
     # Open the per-rep CSV logger (directory chosen by the user)
     _close_rep_csv_logger()
+    rep_events = []
+    workout_csv_path = None
     csv_file_path = None
     if record_csv:
         target_dir = csv_dir or DEFAULT_CSV_DIR
@@ -564,6 +608,7 @@ def start_exercise():
                 sets_goal=sets_goal, rep_goal=exercise_goal,
             )
             csv_file_path = rep_csv_logger.filepath
+            workout_csv_path = csv_file_path
             logger.info(f"Recording reps to {csv_file_path}")
         except Exception as e:
             logger.error(f"Could not start rep CSV logger in '{target_dir}': {e}")

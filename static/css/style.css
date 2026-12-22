@@ -692,3 +692,112 @@ header p {
         grid-template-columns: repeat(3, 1fr);
     }
 }
+
+/* Workout / EMG tabs */
+.view-tabs {
+    display: flex;
+    gap: 5px;
+    margin-bottom: 20px;
+    border-bottom: 2px solid #ddd;
+}
+
+.view-tab {
+    padding: 10px 20px;
+    border: none;
+    border-bottom: 3px solid transparent;
+    margin-bottom: -2px;
+    background: none;
+    color: #555;
+    font-size: 1rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+.view-tab:hover,
+.view-tab.active {
+    color: #2980b9;
+}
+
+.view-tab.active {
+    border-bottom-color: #3498db;
+}
+
+.main-content[hidden],
+.emg-view[hidden] {
+    display: none;
+}
+
+.emg-view iframe {
+    display: block;
+    width: 100%;
+    height: calc(100vh - 100px);
+    min-height: 600px;
+    border: none;
+}
+
+/* Live muscle activity under the camera */
+.emg-strip {
+    flex: 1 1 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 20px;
+    padding: 15px;
+    background-color: white;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.emg-reading {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 210px;
+}
+
+.emg-value {
+    font-size: 1.6rem;
+    font-weight: 700;
+    color: #3498db;
+}
+
+.emg-value.contracting {
+    color: #27ae60;
+}
+
+.emg-state {
+    font-size: 0.85rem;
+    color: #666;
+}
+
+.emg-trace {
+    flex: 1 1 240px;
+    min-width: 0;
+    height: 70px;
+    background: #f8f9fa;
+    border-radius: 6px;
+}
+
+.emg-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 0.9rem;
+}
+
+.emg-options .btn {
+    padding: 8px 14px;
+    font-size: 0.9rem;
+}
+
+.emg-strip .csv-path-hint {
+    flex: 1 1 100%;
+    margin-top: 0;
+}
+
+.emg-strip .csv-path-hint:empty {
+    display: none;
+}
+
+.emg-strip .csv-path-hint.error-text {
+    color: #c0392b;
+}

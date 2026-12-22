@@ -33,6 +33,13 @@ An AI-powered web application that tracks your exercises using computer vision a
 - ❤️ **Favorite Exercises** - Track your most-used exercises
 - ⚙️ **Settings** - Dark mode, notifications, units preference
 
+### 💪 Muscle Activity (EMG)
+- 🔌 **MyoWare 2.0 + Arduino Uno** over USB, in the *Muscle (EMG)* tab of the home page (desktop Chrome or Edge)
+- 🎯 **Rest / MVC calibration** with live % MVC beside the camera view
+- 💾 **Recorded with each workout** - saved next to the rep CSV as `<same name>_emg.csv`, with camera-counted reps marked in the `event` column
+- 🥽 **Unity VR display** of live muscle activity
+- Arduino sketch: `static/emg/myoware_emg/myoware_emg.ino`
+
 ### 📊 Dashboard
 - 📈 **Workout Statistics** - Total workouts, reps, streaks
 - 📉 **Weekly Activity Charts** - Visualize your progress

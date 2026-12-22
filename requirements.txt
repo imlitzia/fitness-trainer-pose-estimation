@@ -1,7 +1,7 @@
 # Core dependencies
 flask>=2.0.0
 opencv-python>=4.5.0
-mediapipe>=0.10.0
+mediapipe>=0.10.0,<=0.10.21  # newer releases drop the Solutions API used here
 protobuf<5,>=4.21  # mediapipe's legacy Solutions API breaks on newer protobuf majors
 numpy>=1.21.0
 pyyaml>=6.0.0

@@ -1,0 +1,1160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EMG Lab Monitor</title>
+<script>if (self !== top) document.documentElement.classList.add('embed'); // shown as a tab of the fitness trainer</script>
+<style>
+:root{
+  --bg:#f5f6f8; --panel:#ffffff; --ink:#15191f; --muted:#5d6774; --line:#dde2e8; --grid:#eceff3; --chip:#eef1f5;
+  --accent:#1f5fbf; --accent-ink:#ffffff;
+  --env:#1f5fbf; --raw:#a3acb8; --thr:#d07a1f; --rest:#2f8f62; --rec:#c8323c; --mark:#7a4fc4;
+  --ok:#2e8b57; --warn:#b8730d; --err:#c8323c;
+  --mono:ui-monospace,"Cascadia Mono","Consolas",monospace;
+  --sans:system-ui,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    --bg:#0f1216; --panel:#171b21; --ink:#e6e9ee; --muted:#97a1ae; --line:#2a3039; --grid:#20262e; --chip:#212731;
+    --accent:#6aa5ff; --accent-ink:#0b1220;
+    --env:#6aa5ff; --raw:#566170; --thr:#f0a04b; --rest:#58c08d; --rec:#ff5c66; --mark:#b08cff;
+    --ok:#58c08d; --warn:#f0a04b; --err:#ff5c66;
+  }
+}
+/* Inside the fitness trainer: match its light theme and drop the duplicate heading */
+:root.embed{
+  --bg:#f5f5f5; --panel:#ffffff; --ink:#333333; --muted:#5d6774; --line:#dddddd; --grid:#eceff3; --chip:#eef1f5;
+  --accent:#2980b9; --accent-ink:#ffffff;
+  --env:#2980b9; --raw:#a3acb8; --thr:#d07a1f; --rest:#2f8f62; --rec:#c8323c; --mark:#7a4fc4;
+  --ok:#27ae60; --warn:#b8730d; --err:#c8323c;
+  --sans:Roboto,system-ui,"Segoe UI",sans-serif;
+}
+.embed header > div:first-child{display:none}
+.embed main{padding:16px 0 28px}
+.embed header{border:1px solid var(--line);border-radius:10px}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans)}
+button,input,select,textarea{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:14px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+header h1{font-size:17px;margin:0;font-weight:650;letter-spacing:.01em}
+header .sub{color:var(--muted);font-size:12.5px}
+header .spacer{flex:1}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:4px 10px;border-radius:999px;background:var(--chip);font-size:12.5px;font-weight:550}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.pill[data-s=stream] .dot,.pill[data-s=sim] .dot{background:var(--ok)}
+.pill[data-s=wait] .dot{background:var(--warn)}
+.pill[data-s=err] .dot{background:var(--err)}
+.btn{border:1px solid var(--line);background:var(--panel);padding:6px 12px;border-radius:7px;cursor:pointer;font-weight:550;white-space:nowrap}
+.btn:hover:not(:disabled){border-color:var(--muted)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.danger{color:var(--err)}
+.btn.sm{padding:3px 8px;font-size:12.5px}
+.rec-btn{width:100%;padding:12px;font-size:15px;border-radius:9px;border:0;background:var(--rec);color:#fff;font-weight:650;cursor:pointer}
+.rec-btn.on{background:var(--ink);color:var(--bg)}
+.rec-btn:disabled{opacity:.45;cursor:not-allowed}
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:16px;padding:16px 20px 28px;max-width:1500px;margin:0 auto}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;min-width:0}
+.card h2{font-size:12px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:0 0 10px;font-weight:650;display:flex;align-items:center;gap:8px}
+.card h2 .r{margin-left:auto;display:flex;gap:6px;text-transform:none;letter-spacing:0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px;font-size:13px}
+.toolbar label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+select,input[type=text],input[type=number],textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:5px 7px;min-width:0}
+textarea{resize:vertical;width:100%}
+.chart-wrap{position:relative;height:340px}
+#chart{width:100%;height:100%;display:block}
+.overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);pointer-events:none;text-align:center;padding:20px}
+.overlay[hidden]{display:none}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;vertical-align:middle;margin-right:5px}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin-top:12px}
+.stat{background:var(--bg);border-radius:8px;padding:8px 10px;min-width:0}
+.stat .k{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat .v{font:600 19px/1.25 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+.stat .v small{font-size:11px;color:var(--muted);font-weight:500}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.form label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted);min-width:0}
+.form label.full{grid-column:1/-1}
+.form input,.form select{width:100%;color:var(--ink)}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px;margin:10px 0 2px}
+.kv span:nth-child(odd){color:var(--muted)}
+.kv span:nth-child(even){font-family:var(--mono);text-align:right}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:5px 12px;cursor:pointer;font-weight:550}
+.seg button[aria-pressed=true]{background:var(--accent);color:var(--accent-ink)}
+.timer{font:600 30px/1.1 var(--mono);text-align:center;margin:10px 0 2px;font-variant-numeric:tabular-nums}
+.timer-sub{text-align:center;color:var(--muted);font-size:12.5px;min-height:18px}
+.marks{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}
+.hint{font-size:12px;color:var(--muted);margin:8px 0 0}
+kbd{font:11px var(--mono);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 4px;background:var(--bg)}
+.tbl-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-size:11.5px;color:var(--muted);font-weight:600}
+td.num{font-family:var(--mono);text-align:right}
+th.num{text-align:right}
+.empty{color:var(--muted);padding:14px 4px;text-align:center}
+#log{font:12px/1.5 var(--mono);max-height:150px;overflow-y:auto;color:var(--muted);white-space:pre-wrap;word-break:break-word}
+#log .w{color:var(--warn)} #log .e{color:var(--err)} #log .o{color:var(--ok)}
+.banner{background:color-mix(in srgb,var(--warn) 14%,var(--panel));border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));border-radius:10px;padding:10px 14px;font-size:13px}
+details summary{cursor:pointer;color:var(--muted);font-size:13px}
+details ul{margin:8px 0 0;padding-left:18px;font-size:13px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:13.5px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:calc(100% - 32px)}
+.toast.show{opacity:1}
+@media (max-width:1100px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:980px){main{grid-template-columns:minmax(0,1fr);padding:16px}}
+@media (max-width:560px){header{padding:12px 16px}.chart-wrap{height:260px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>EMG Lab Monitor</h1>
+    <div class="sub">MyoWare 2.0 · ELEGOO Uno R3 · Web Serial</div>
+  </div>
+  <span class="pill" id="status" data-s="off"><span class="dot"></span><span id="statusText">Disconnected</span></span>
+  <div class="spacer"></div>
+  <label class="row" style="font-size:12.5px;color:var(--muted)">Baud
+    <select id="baud" data-setting="baud"><option>9600</option><option>57600</option><option selected>115200</option><option>230400</option></select>
+  </label>
+  <label class="row" style="font-size:12.5px;color:var(--muted)">Format
+    <select id="format" data-setting="format">
+      <option value="auto">Auto</option>
+      <option value="t_env_raw">t_ms, ENV, RAW</option>
+      <option value="t_env">t_ms, ENV</option>
+      <option value="env_raw">ENV, RAW</option>
+      <option value="env">ENV</option>
+    </select>
+  </label>
+  <button class="btn primary" id="connectBtn">Connect</button>
+  <button class="btn" id="simBtn" title="Synthetic signal for testing without hardware">Simulate</button>
+</header>
+
+<main>
+<div class="col">
+  <div class="banner" id="unsupported" hidden>
+    This browser has no Web Serial support. Open this file in desktop <b>Chrome</b> or <b>Edge</b> to connect the Uno. Simulate mode still works here.
+  </div>
+
+  <section class="card">
+    <h2>Live signal <span class="r"><button class="btn sm" id="freezeBtn">Freeze</button><button class="btn sm" id="pngBtn">Save PNG</button></span></h2>
+    <div class="toolbar">
+      <label>Window <select data-setting="win"><option value="5">5 s</option><option value="10">10 s</option><option value="20">20 s</option><option value="30">30 s</option><option value="60">60 s</option></select></label>
+      <label>Units <select data-setting="units"><option value="adc">ADC (0–1023)</option><option value="v">Volts</option><option value="mvc">% MVC</option></select></label>
+      <label>Y-axis <select data-setting="yscale"><option value="fixed">Fixed</option><option value="auto">Auto</option></select></label>
+      <label><input type="checkbox" data-setting="showRaw"> RAW trace</label>
+      <label><input type="checkbox" data-setting="showThr"> Threshold</label>
+    </div>
+    <div class="chart-wrap">
+      <canvas id="chart" aria-label="Live EMG envelope chart"></canvas>
+      <div class="overlay" id="chartOverlay">Connect the Uno (or press Simulate) to start streaming.</div>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--env)"></i>ENV</span>
+      <span><i style="background:var(--raw)"></i>RAW</span>
+      <span><i style="background:var(--thr)"></i>Rep threshold</span>
+      <span><i style="background:var(--rest)"></i>Rest mean</span>
+      <span><i style="background:var(--mark)"></i>Event marker</span>
+      <span id="unitNote"></span>
+    </div>
+    <div class="stats">
+      <div class="stat"><div class="k">ENV now</div><div class="v" id="sNow">–</div></div>
+      <div class="stat"><div class="k">Mean (1 s)</div><div class="v" id="sMean">–</div></div>
+      <div class="stat"><div class="k">Peak (window)</div><div class="v" id="sPeak">–</div></div>
+      <div class="stat"><div class="k">% MVC (1 s)</div><div class="v" id="sMvc">–</div></div>
+      <div class="stat"><div class="k">Reps detected</div><div class="v" id="sReps">0</div></div>
+      <div class="stat"><div class="k">Sample rate</div><div class="v" id="sRate">–</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Recorded trials
+      <span class="r">
+        <button class="btn sm" id="exportAllBtn" disabled>Export all CSV</button>
+        <button class="btn sm" id="exportSumBtn" disabled>Export summary CSV</button>
+        <button class="btn sm danger" id="clearAllBtn" disabled>Clear all</button>
+      </span>
+    </h2>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr>
+          <th>Trial ID</th><th>Condition</th><th>Exercise</th><th class="num">Set</th><th>Mode</th>
+          <th class="num">Dur (s)</th><th class="num">Reps</th><th class="num">Mean</th><th class="num">Peak</th><th></th>
+        </tr></thead>
+        <tbody id="trialRows"><tr><td colspan="10" class="empty">No trials yet. Recordings are saved in this browser automatically until you clear them.</td></tr></tbody>
+      </table>
+    </div>
+    <label class="hint row"><input type="checkbox" data-setting="metaCols"> Repeat session metadata on every CSV row (tidy format for R / pandas)</label>
+  </section>
+
+  <section class="card">
+    <h2>Log</h2>
+    <div id="log"></div>
+  </section>
+</div>
+
+<div class="col">
+  <section class="card">
+    <h2>Session</h2>
+    <div class="form">
+      <label>Participant ID<input type="text" data-meta="participant_id" placeholder="P01"></label>
+      <label>Session ID<input type="text" data-meta="session_id" placeholder="S1"></label>
+      <label>Condition
+        <select data-meta="condition">
+          <option>VR</option><option>Non-VR</option><option>Baseline</option><option>Familiarization</option><option>Other</option>
+        </select>
+      </label>
+      <label>Exercise<input type="text" data-meta="exercise" placeholder="Biceps curl"></label>
+      <label>Muscle<input type="text" data-meta="muscle" placeholder="Biceps brachii"></label>
+      <label>Side
+        <select data-meta="side"><option>R</option><option>L</option></select>
+      </label>
+      <label>Load (kg)<input type="number" data-meta="load_kg" step="0.5" min="0"></label>
+      <label>Set #<input type="number" data-meta="set_number" min="1" step="1"></label>
+      <label class="full">Notes<input type="text" data-meta="notes" placeholder="Electrode placement, VR scene, fatigue..."></label>
+    </div>
+    <label class="hint row"><input type="checkbox" data-setting="autoSet"> Increase set # after each trial</label>
+  </section>
+
+  <section class="card">
+    <h2>Calibration</h2>
+    <div class="row">
+      <button class="btn" id="restBtn" disabled>Record rest</button>
+      <button class="btn" id="mvcBtn" disabled>Record MVC</button>
+      <label class="row" style="font-size:12.5px;color:var(--muted)"><input type="number" data-setting="calDur" min="2" max="15" style="width:52px"> s</label>
+    </div>
+    <div class="kv">
+      <span>Rest mean ± SD</span><span id="cRest">–</span>
+      <span>MVC (500 ms peak)</span><span id="cMvc">–</span>
+      <span>Rep threshold</span><span id="cThr">–</span>
+    </div>
+    <details style="margin-top:8px">
+      <summary>Rep detection settings</summary>
+      <div class="form" style="margin-top:8px">
+        <label class="full">Threshold from
+          <select data-setting="thrMode">
+            <option value="rest">Rest mean + k·SD</option>
+            <option value="mvc">% of MVC</option>
+            <option value="manual">Fixed ADC value</option>
+          </select>
+        </label>
+        <label>k (SD)<input type="number" data-setting="thrK" step="0.5" min="1"></label>
+        <label>% MVC<input type="number" data-setting="thrPct" step="1" min="1" max="100"></label>
+        <label>Fixed ADC<input type="number" data-setting="thrManual" step="5" min="0" max="1023"></label>
+        <label>Min burst (ms)<input type="number" data-setting="minDur" step="50" min="0"></label>
+        <label>Min gap (ms)<input type="number" data-setting="minGap" step="50" min="0"></label>
+      </div>
+      <p class="hint">A rep counts when smoothed ENV rises above the threshold, stays there for the minimum burst time, then falls below 70% of it. Rep onsets and offsets are written into the CSV <code>event</code> column.</p>
+    </details>
+    <button class="btn sm" id="clearCalBtn" style="margin-top:8px">Clear calibration</button>
+  </section>
+
+  <section class="card">
+    <h2>Recording</h2>
+    <div class="row" style="justify-content:space-between">
+      <div class="seg" role="group" aria-label="Recording mode">
+        <button data-mode="manual">Manual</button>
+        <button data-mode="timed">Timed</button>
+      </div>
+      <label class="row" style="font-size:12.5px;color:var(--muted)" id="durWrap"><input type="number" data-setting="timedDur" min="1" max="3600" style="width:64px"> s</label>
+    </div>
+    <label class="row hint">Countdown <input type="number" data-setting="countdown" min="0" max="10" style="width:52px"> s, with beeps</label>
+    <div class="timer" id="timer">00:00.0</div>
+    <div class="timer-sub" id="timerSub">Not recording</div>
+    <button class="rec-btn" id="recBtn" disabled>Start recording</button>
+    <div class="marks">
+      <button class="btn" data-mark="lift_start" disabled>1 · Lift start</button>
+      <button class="btn" data-mark="lift_end" disabled>2 · Lift end</button>
+      <button class="btn" data-mark="vr_event" disabled>3 · VR event</button>
+      <button class="btn" data-mark="artifact" disabled>4 · Artifact</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <input type="text" id="customMark" placeholder="Custom marker label" style="flex:1">
+      <button class="btn" id="customMarkBtn" disabled>Mark</button>
+    </div>
+    <p class="hint"><kbd>R</kbd> start/stop · <kbd>1</kbd>–<kbd>4</kbd> markers · <kbd>M</kbd> custom marker · <kbd>F</kbd> freeze chart</p>
+  </section>
+
+  <section class="card">
+    <h2>Unity VR display <span class="r"><span class="pill" id="vrStatus" data-s="off"><span class="dot"></span><span id="vrStatusText">Off</span></span></span></h2>
+    <label class="row"><input type="checkbox" data-setting="vrOn"> Send live data to Unity</label>
+    <div class="form" style="margin-top:8px">
+      <label>Address<input type="text" data-setting="vrHost" placeholder="127.0.0.1"></label>
+      <label>Port<input type="number" data-setting="vrPort" min="1" max="65535"></label>
+    </div>
+    <p class="hint">Keep 127.0.0.1 when Unity runs on this computer. For an app running on the headset itself, enter the headset's IP address.</p>
+  </section>
+
+  <section class="card">
+    <details>
+      <summary>Setup &amp; safety notes</summary>
+      <ul>
+        <li>Upload <code>static/emg/myoware_emg/myoware_emg.ino</code> to the Uno. ENV → A0, RAW → A1 (optional), GND → GND.</li>
+        <li><b>Safety:</b> MyoWare recommends that the sensor never be electrically connected to mains power while it is on a person. Run the laptop on battery (charger unplugged) or use a USB isolator.</li>
+        <li>The Uno resets when the port opens, so data starts about 1–2 s after you connect.</li>
+        <li>The <code>unix_ms</code> column comes from this computer's clock. Use it to line up EMG with VR headset logs, and add a <i>VR event</i> marker at a known moment in the VR session for a precise sync point.</li>
+        <li>Calibrate in this order: rest, then MVC, before the working sets. Each trial stores the calibration that was active when it was recorded.</li>
+      </ul>
+    </details>
+  </section>
+</div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const ADC_MAX = 1023, VREF = 5.0;
+
+// ---------- persisted settings / metadata ----------
+function load(key, def){ try{ const v = JSON.parse(localStorage.getItem(key)); return v ? {...def, ...v} : {...def}; }catch{ return {...def}; } }
+function save(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch{} }
+
+const settings = load('emg.settings', {
+  baud:'115200', format:'auto', win:'10', units:'adc', yscale:'fixed', showRaw:true, showThr:true,
+  thrMode:'rest', thrK:3, thrPct:20, thrManual:200, minDur:150, minGap:300,
+  calDur:5, countdown:3, timedDur:30, mode:'manual', autoSet:true, metaCols:true,
+  vrOn:false, vrHost:'127.0.0.1', vrPort:8765,
+});
+const meta = load('emg.meta', {participant_id:'', session_id:'', condition:'VR', exercise:'', muscle:'', side:'R', load_kg:'', set_number:1, notes:''});
+const calib = load('emg.calib', {restMean:null, restSD:null, mvc:null, restAt:null, mvcAt:null});
+
+function bindFields(attr, store, key){
+  $$(`[${attr}]`).forEach(el => {
+    const k = el.getAttribute(attr);
+    if (el.type === 'checkbox') el.checked = !!store[k]; else el.value = store[k] ?? '';
+    el.addEventListener('change', () => {
+      store[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? (el.value === '' ? '' : +el.value) : el.value;
+      save(key, store);
+      onSettingsChanged();
+    });
+  });
+}
+bindFields('data-setting', settings, 'emg.settings');
+bindFields('data-meta', meta, 'emg.meta');
+
+// ---------- log / toast / beep ----------
+function log(msg, cls=''){
+  const el = $('#log'), line = document.createElement('div');
+  line.className = cls;
+  line.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+  el.appendChild(line);
+  while (el.childNodes.length > 300) el.removeChild(el.firstChild);
+  el.scrollTop = el.scrollHeight;
+}
+let toastTimer;
+function toast(msg){ const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), 2600); }
+let audioCtx;
+function beep(freq=880, ms=120){
+  try{
+    audioCtx = audioCtx || new AudioContext();
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.frequency.value = freq; g.gain.value = 0.12;
+    o.connect(g).connect(audioCtx.destination);
+    o.start(); o.stop(audioCtx.currentTime + ms/1000);
+  }catch{}
+}
+
+// ---------- live display buffer ----------
+const DISP_N = 1 << 16; // ~130 s at 500 Hz
+const disp = {t:new Float64Array(DISP_N), env:new Float32Array(DISP_N), raw:new Float32Array(DISP_N), head:0, count:0};
+let lastT = null, sampleTotal = 0, lastSampleWall = 0;
+const dispMarkers = [];
+let rateWin = [];
+
+function resetDisplay(){ disp.head = 0; disp.count = 0; lastT = null; dispMarkers.length = 0; rateWin = []; }
+
+// ---------- rep detection ----------
+const det = {sm:null, lastT:null, active:false, onAt:0, onIdx:-1, lastOff:-Infinity, count:0};
+function resetDetector(){ Object.assign(det, {active:false, onAt:0, onIdx:-1, lastOff:-Infinity, count:0}); }
+
+function thresholdADC(){
+  const m = settings.thrMode;
+  if (m === 'manual') return +settings.thrManual;
+  if (m === 'rest' && calib.restMean != null) return calib.restMean + (+settings.thrK) * calib.restSD;
+  if (m === 'mvc' && calib.mvc != null){ const r = calib.restMean ?? 0; return r + (calib.mvc - r) * (+settings.thrPct) / 100; }
+  return null;
+}
+
+function detect(t, env){
+  const dt = det.lastT == null ? 2 : Math.max(0.1, t - det.lastT);
+  det.lastT = t;
+  det.sm = det.sm == null ? env : det.sm + (dt / (60 + dt)) * (env - det.sm); // ~60 ms EMA
+  const on = thresholdADC();
+  if (on == null) return;
+  const base = calib.restMean ?? 0;
+  const off = base + 0.7 * (on - base);
+  if (!det.active){
+    if (det.sm >= on && t - det.lastOff >= +settings.minGap){
+      det.active = true; det.onAt = t; det.onIdx = rec && rec.t0 != null ? rec.env.length - 1 : -1;
+    }
+  } else if (det.sm < off){
+    det.active = false;
+    if (t - det.onAt >= +settings.minDur){
+      det.count++;
+      det.lastOff = t;
+      dispMarkers.push({t:det.onAt, label:`rep ${det.count}`, kind:'rep'});
+      if (rec && rec.t0 != null){
+        if (det.onIdx >= 0) addEventAt(det.onIdx, `rep_${det.count}_on`);
+        addEventAt(rec.env.length - 1, `rep_${det.count}_off`);
+      }
+    }
+  }
+}
+
+// ---------- calibration ----------
+let cal = null; // {kind, end, t:[], e:[]}
+function startCal(kind){
+  if (!streaming()) return;
+  const dur = Math.max(2, +settings.calDur || 5) * 1000;
+  const go = () => { cal = {kind, end:null, dur, t:[], e:[]}; beep(1000); log(`${kind === 'rest' ? 'Rest' : 'MVC'} capture started (${dur/1000} s)`); };
+  if (kind === 'mvc'){ runCountdown(3, `MVC in`, go); } else go();
+}
+function finishCal(){
+  const {kind, t, e} = cal; cal = null; beep(600, 220);
+  if (e.length < 20){ log('Calibration failed: too few samples', 'e'); return; }
+  if (kind === 'rest'){
+    const mean = e.reduce((a,b)=>a+b,0)/e.length;
+    const sd = Math.sqrt(e.reduce((a,b)=>a+(b-mean)**2,0)/(e.length-1));
+    Object.assign(calib, {restMean:mean, restSD:sd, restAt:new Date().toISOString()});
+    log(`Rest: ${mean.toFixed(1)} ± ${sd.toFixed(1)} ADC (n=${e.length})`, 'o');
+  } else {
+    const peak = peakMovingMean(t, e, 500);
+    if (calib.restMean != null && peak <= calib.restMean + 3*calib.restSD) log('Warning: MVC barely exceeds rest. Check electrode contact and gain.', 'w');
+    Object.assign(calib, {mvc:peak, mvcAt:new Date().toISOString()});
+    log(`MVC: ${peak.toFixed(1)} ADC (500 ms moving-mean peak)`, 'o');
+  }
+  save('emg.calib', calib); renderCalib(); updateUI();
+}
+// Highest mean ENV over any window of `win` ms.
+function peakMovingMean(t, e, win){
+  let best = -Infinity, sum = 0, j = 0;
+  for (let i = 0; i < e.length; i++){
+    sum += e[i];
+    while (t[i] - t[j] > win){ sum -= e[j]; j++; }
+    if (t[i] - t[0] >= win || i === e.length - 1) best = Math.max(best, sum / (i - j + 1));
+  }
+  return best;
+}
+function renderCalib(){
+  $('#cRest').textContent = calib.restMean != null ? `${calib.restMean.toFixed(1)} ± ${calib.restSD.toFixed(1)}` : '–';
+  $('#cMvc').textContent = calib.mvc != null ? calib.mvc.toFixed(1) : '–';
+  const thr = thresholdADC();
+  $('#cThr').textContent = thr != null ? `${thr.toFixed(1)} ADC` : (settings.thrMode === 'rest' ? 'needs rest' : 'needs MVC');
+}
+
+// ---------- recording ----------
+let rec = null, trials = [], countdownTimer = null, countdown = null; // countdown: {label, left}
+
+function snapshotMeta(){ return {...meta}; }
+function trialBaseId(m){
+  const clean = s => String(s || 'NA').trim().replace(/[^\w.-]+/g, '-') || 'NA';
+  return `${clean(m.participant_id)}_${clean(m.session_id)}_${clean(m.condition)}_set${clean(m.set_number)}`;
+}
+// workoutMeta is given when a fitness trainer workout starts the recording: no countdown, runs until the workout stops.
+function startRecording(workoutMeta){
+  if (!streaming() || rec || countdownTimer) return;
+  if (!meta.participant_id) toast('Tip: fill in Participant ID so the trial is labelled.');
+  const n = workoutMeta ? 0 : +settings.countdown || 0;
+  const begin = () => {
+    const m = {...snapshotMeta(), ...workoutMeta};
+    const mode = workoutMeta ? 'workout' : settings.mode;
+    rec = {
+      mode, meta:m, calib:{...calib}, threshold:thresholdADC(),
+      source: source, durationMs: mode === 'timed' ? Math.max(1, +settings.timedDur || 30) * 1000 : null,
+      t0:null, startEpoch:null, startedISO:null,
+      t:[], host:[], env:[], raw:[], ev:{}, pending:[], markers:0,
+    };
+    resetDetector();
+    beep(1100, 180);
+    log(`Recording started: ${trialBaseId(m)} (${rec.mode}${rec.durationMs ? ', ' + rec.durationMs/1000 + ' s' : ''})`, 'o');
+    updateUI();
+  };
+  if (n > 0) runCountdown(n, 'Recording in', begin); else begin();
+  updateUI();
+}
+function runCountdown(n, label, done){
+  let left = n;
+  countdown = {label, left};
+  $('#timerSub').textContent = `${label} ${left}…`; beep(660);
+  countdownTimer = setInterval(() => {
+    left--; countdown.left = left;
+    if (left <= 0){ clearInterval(countdownTimer); countdownTimer = null; done(); updateUI(); return; }
+    $('#timerSub').textContent = `${label} ${left}…`; beep(660);
+  }, 1000);
+}
+function cancelCountdown(){ if (countdownTimer){ clearInterval(countdownTimer); countdownTimer = null; log('Countdown cancelled', 'w'); updateUI(); } }
+
+function addEventAt(i, label){ rec.ev[i] = rec.ev[i] ? rec.ev[i] + '|' + label : label; }
+function addMarker(label){
+  label = String(label || '').trim().replace(/[,\n\r"]/g, ' ');
+  if (!label || lastT == null) return;
+  dispMarkers.push({t:lastT, label, kind:'mark'});
+  if (rec && rec.t0 != null){ rec.pending.push(label); rec.markers++; }
+  log(`Marker: ${label}${rec ? '' : ' (display only, not recording)'}`);
+}
+
+function recordSample(t, host, env, raw){
+  if (rec.t0 == null){ rec.t0 = t; rec.startEpoch = Date.now(); rec.startedISO = new Date(rec.startEpoch).toISOString(); }
+  const rel = t - rec.t0;
+  if (rel < 0){ log('Device clock went backwards (board reset?). Stopping recording.', 'e'); stopRecording(); return; }
+  rec.t.push(rel); rec.host.push(host); rec.env.push(env); rec.raw.push(raw == null ? NaN : raw);
+  if (rec.pending.length){ addEventAt(rec.env.length - 1, rec.pending.join('|')); rec.pending.length = 0; }
+  if (rec.durationMs && rel >= rec.durationMs) stopRecording();
+}
+
+function stopRecording(){
+  if (!rec) return;
+  const r = rec; rec = null;
+  beep(520, 260);
+  if (r.env.length < 2){ log('Recording discarded: no samples received', 'w'); updateUI(); return; }
+  const tr = {
+    id: `${trialBaseId(r.meta)}_${Date.now().toString(36)}`,
+    label: trialBaseId(r.meta),
+    mode: r.mode, source: r.source, meta: r.meta, calib: r.calib, threshold: r.threshold,
+    startedISO: r.startedISO, startEpoch: r.startEpoch,
+    t: Float64Array.from(r.t), host: Float64Array.from(r.host),
+    env: Float32Array.from(r.env), raw: Float32Array.from(r.raw), ev: r.ev,
+    reps: det.count, markers: r.markers,
+  };
+  tr.summary = summarize(tr);
+  trials.push(tr);
+  dbPut(tr);
+  if (tr.mode === 'workout') window.EMG.onWorkoutTrial?.(tr);
+  log(`Saved ${tr.label}: ${tr.summary.duration_s.toFixed(1)} s, ${tr.env.length} samples, ${tr.reps} reps`, 'o');
+  if (settings.autoSet && tr.mode !== 'workout' && meta.set_number !== ''){
+    meta.set_number = (+meta.set_number || 0) + 1; save('emg.meta', meta);
+    $('[data-meta=set_number]').value = meta.set_number;
+  }
+  renderTrials(); updateUI();
+}
+
+function pctMVC(v, c){ if (c.mvc == null) return null; const r = c.restMean ?? 0; return (v - r) / (c.mvc - r) * 100; }
+function summarize(tr){
+  const n = tr.env.length, dur = (tr.t[n-1] - tr.t[0]) / 1000;
+  let sum = 0, sq = 0, iemg = 0;
+  for (let i = 0; i < n; i++){
+    sum += tr.env[i]; sq += tr.env[i] ** 2;
+    if (i) iemg += (tr.env[i] + tr.env[i-1]) / 2 * (tr.t[i] - tr.t[i-1]) / 1000;
+  }
+  const mean = sum / n;
+  const sd = Math.sqrt(Math.max(0, sq / n - mean ** 2));
+  const peak = peakMovingMean(tr.t, tr.env, 500);
+  return {
+    duration_s: dur, n_samples: n, rate_hz: dur > 0 ? (n - 1) / dur : 0,
+    env_mean_adc: mean, env_sd_adc: sd, env_rms_adc: Math.sqrt(sq / n), env_peak500_adc: peak, iemg_adc_s: iemg,
+    env_mean_pct_mvc: pctMVC(mean, tr.calib), env_peak500_pct_mvc: pctMVC(peak, tr.calib),
+  };
+}
+
+// ---------- persistence (IndexedDB) ----------
+let db = null;
+function dbOpen(){
+  return new Promise((res, rej) => {
+    const r = indexedDB.open('myoware-emg', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('trials', {keyPath:'id'});
+    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+  });
+}
+function dbReq(mode, fn){
+  if (!db) return Promise.resolve(null);
+  return new Promise((res, rej) => {
+    const tx = db.transaction('trials', mode), req = fn(tx.objectStore('trials'));
+    tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error);
+  });
+}
+function dbPut(tr){ dbReq('readwrite', s => s.put(tr)).catch(e => log('Could not save trial to browser storage: ' + e, 'e')); }
+function dbDelete(id){ return dbReq('readwrite', s => s.delete(id)); }
+function dbClear(){ return dbReq('readwrite', s => s.clear()); }
+
+// ---------- CSV export ----------
+const META_COLS = ['participant_id','session_id','trial_id','condition','exercise','muscle','side','load_kg','set_number','mode','source'];
+const DATA_COLS = ['sample','t_s','unix_ms','iso_time','host_ms','env_adc','env_v','env_pct_mvc','raw_adc','event'];
+function csvEsc(v){ v = v == null ? '' : String(v); return /[",\n]/.test(v) ? `"${v.replace(/"/g,'""')}"` : v; }
+function metaValues(tr){
+  const m = tr.meta;
+  return [m.participant_id, m.session_id, tr.label, m.condition, m.exercise, m.muscle, m.side, m.load_kg, m.set_number, tr.mode, tr.source].map(csvEsc).join(',');
+}
+function trialRows(tr, withMeta, out){
+  const pre = withMeta ? metaValues(tr) + ',' : '';
+  const c = tr.calib, hasMvc = c.mvc != null, r0 = c.restMean ?? 0, scale = hasMvc ? 100 / (c.mvc - r0) : 0;
+  // The Uno's clock can drift by seconds over a long trial, so wall time is stretched to match this computer's clock.
+  const last = tr.t.length - 1, clock = tr.t[last] > 10000 ? (tr.host[last] - tr.host[0]) / tr.t[last] : 1;
+  for (let i = 0; i < tr.env.length; i++){
+    const e = tr.env[i], raw = tr.raw[i], unix = Math.round(tr.startEpoch + tr.t[i] * clock);
+    out.push(pre + [
+      i, (tr.t[i] / 1000).toFixed(4), unix, new Date(unix).toISOString(), tr.host[i].toFixed(1),
+      +e.toFixed(3), (e * VREF / ADC_MAX).toFixed(4), hasMvc ? ((e - r0) * scale).toFixed(2) : '',
+      Number.isNaN(raw) ? '' : +raw.toFixed(3), csvEsc(tr.ev[i] || ''),
+    ].join(','));
+  }
+}
+function header(withMeta){ return (withMeta ? META_COLS.concat(DATA_COLS) : DATA_COLS).join(','); }
+function download(name, text){
+  const url = URL.createObjectURL(new Blob([text], {type:'text/csv;charset=utf-8'}));
+  const a = Object.assign(document.createElement('a'), {href:url, download:name});
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+function exportTrial(tr){
+  const out = [header(settings.metaCols)];
+  trialRows(tr, settings.metaCols, out);
+  download(`emg_${tr.label}_${stamp(tr.startEpoch)}.csv`, out.join('\n') + '\n');
+}
+function exportAll(){
+  if (!trials.length) return;
+  const out = [header(true)];
+  trials.forEach(tr => trialRows(tr, true, out));
+  download(`emg_all_trials_${stamp(Date.now())}.csv`, out.join('\n') + '\n');
+}
+function exportSummary(){
+  if (!trials.length) return;
+  const sumCols = ['started_iso','duration_s','n_samples','rate_hz','env_mean_adc','env_sd_adc','env_rms_adc','env_peak500_adc','iemg_adc_s',
+    'env_mean_pct_mvc','env_peak500_pct_mvc','reps_detected','markers','rest_mean_adc','rest_sd_adc','mvc_adc','threshold_adc','notes'];
+  const f = (v, d=3) => v == null || Number.isNaN(v) ? '' : typeof v === 'number' ? +v.toFixed(d) : v;
+  const out = [META_COLS.concat(sumCols).join(',')];
+  trials.forEach(tr => {
+    const s = tr.summary, c = tr.calib;
+    out.push(metaValues(tr) + ',' + [
+      tr.startedISO, f(s.duration_s), s.n_samples, f(s.rate_hz,1), f(s.env_mean_adc), f(s.env_sd_adc), f(s.env_rms_adc), f(s.env_peak500_adc), f(s.iemg_adc_s),
+      f(s.env_mean_pct_mvc,2), f(s.env_peak500_pct_mvc,2), tr.reps, tr.markers, f(c.restMean), f(c.restSD), f(c.mvc), f(tr.threshold), csvEsc(tr.meta.notes),
+    ].join(','));
+  });
+  download(`emg_summary_${stamp(Date.now())}.csv`, out.join('\n') + '\n');
+}
+function stamp(ms){ const d = new Date(ms), p = n => String(n).padStart(2,'0'); return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`; }
+
+function renderTrials(){
+  const tb = $('#trialRows');
+  tb.innerHTML = '';
+  if (!trials.length){
+    tb.innerHTML = '<tr><td colspan="10" class="empty">No trials yet. Recordings are saved in this browser automatically until you clear them.</td></tr>';
+  }
+  const hasPct = tr => tr.summary.env_mean_pct_mvc != null;
+  [...trials].reverse().forEach(tr => {
+    const s = tr.summary, row = document.createElement('tr');
+    const mean = hasPct(tr) ? `${s.env_mean_pct_mvc.toFixed(1)}%` : s.env_mean_adc.toFixed(0);
+    const peak = hasPct(tr) ? `${s.env_peak500_pct_mvc.toFixed(1)}%` : s.env_peak500_adc.toFixed(0);
+    row.innerHTML = `<td></td><td></td><td></td><td class="num"></td><td></td><td class="num">${s.duration_s.toFixed(1)}</td>
+      <td class="num">${tr.reps}</td><td class="num">${mean}</td><td class="num">${peak}</td>
+      <td><button class="btn sm" data-a="csv">CSV</button> <button class="btn sm danger" data-a="del" aria-label="Delete trial">✕</button></td>`;
+    const cells = row.children;
+    cells[0].textContent = tr.label + (tr.source === 'sim' ? ' (sim)' : '');
+    cells[0].title = tr.startedISO;
+    cells[1].textContent = tr.meta.condition; cells[2].textContent = tr.meta.exercise || '–';
+    cells[3].textContent = tr.meta.set_number; cells[4].textContent = tr.mode;
+    row.querySelector('[data-a=csv]').onclick = () => exportTrial(tr);
+    row.querySelector('[data-a=del]').onclick = async () => {
+      if (!confirm(`Delete trial ${tr.label}? This cannot be undone.`)) return;
+      trials = trials.filter(x => x !== tr); await dbDelete(tr.id).catch(()=>{}); renderTrials(); updateUI();
+    };
+    tb.appendChild(row);
+  });
+  const any = trials.length > 0;
+  $('#exportAllBtn').disabled = $('#exportSumBtn').disabled = $('#clearAllBtn').disabled = !any;
+}
+
+// ---------- sample ingestion ----------
+function onSample(tDev, env, raw){
+  const host = performance.now();
+  const t = tDev == null ? host : tDev;
+  if (lastT != null && t < lastT - 1000){ log('Timestamp jumped backwards (board reset). Clearing chart.', 'w'); resetDisplay(); det.lastT = null; }
+  disp.t[disp.head] = t; disp.env[disp.head] = env; disp.raw[disp.head] = raw == null ? NaN : raw;
+  disp.head = (disp.head + 1) % DISP_N; if (disp.count < DISP_N) disp.count++;
+  lastT = t; sampleTotal++; lastSampleWall = host;
+  rateWin.push(t); if (rateWin.length > 600) rateWin.splice(0, rateWin.length - 600);
+
+  if (rec && !countdownTimer) recordSample(t, host, env, raw);
+  detect(t, env);
+  if (cal){
+    if (cal.end == null) cal.end = t + cal.dur;
+    cal.t.push(t); cal.e.push(env);
+    if (t >= cal.end) finishCal();
+  }
+  vrSample(t, env);
+}
+
+let lineBuf = '', firstData = true;
+function feed(text){
+  lineBuf += text;
+  let i;
+  while ((i = lineBuf.indexOf('\n')) >= 0){
+    parseLine(lineBuf.slice(0, i));
+    lineBuf = lineBuf.slice(i + 1);
+  }
+  if (lineBuf.length > 2000){ lineBuf = ''; log('Discarding unterminated data. Check baud rate and line endings.', 'w'); }
+}
+function parseLine(line){
+  line = line.trim();
+  if (!line) return;
+  if (line[0] === '#' || (/[a-df-z]/i.test(line) && !/env\s*[:=]/i.test(line))){
+    // Device message or header (allow 'e' for exponent notation in numbers)
+    if (!/^[\d\s.,;:+\-eE]+$/.test(line)) { log(`device: ${line.slice(0, 160)}`); return; }
+  }
+  let t = null, env, raw = null;
+  if (/env\s*[:=]/i.test(line)){
+    // Labelled, Serial-Plotter style: "ENV:512 RAW:498" (optional t/ms)
+    const m = {};
+    line.replace(/([A-Za-z_]+)\s*[:=]\s*(-?\d+(?:\.\d+)?)/g, (_, k, v) => { m[k.toLowerCase()] = +v; });
+    env = m.env; raw = m.raw ?? null; t = m.t ?? m.ms ?? m.t_ms ?? m.time ?? null;
+  } else {
+    const p = line.split(/[\s,;\t]+/).map(Number);
+    if (p.some(Number.isNaN)) return;
+    const f = settings.format;
+    if (f === 't_env_raw' || (f === 'auto' && p.length >= 3)){ if (p.length < 3) return; [t, env, raw] = p; }
+    else if (f === 't_env'){ if (p.length < 2) return; [t, env] = p; }
+    else if (f === 'env_raw' || (f === 'auto' && p.length === 2)){ [env, raw = null] = p; }
+    else { env = p[0]; }
+  }
+  if (env == null || !Number.isFinite(env)) return;
+  if (firstData){ firstData = false; log(`Receiving data (${t != null ? 'device timestamps' : 'host timestamps'}${raw != null ? ', ENV + RAW' : ', ENV only'})`, 'o'); }
+  onSample(t, env, raw);
+}
+
+// ---------- serial ----------
+let port = null, reader = null, keepReading = false, readDone = null, source = null;
+let simTimer = null;
+const streaming = () => source != null;
+
+async function connect(){
+  if (!('serial' in navigator)){ toast('Web Serial needs desktop Chrome or Edge.'); return; }
+  try{
+    port = await navigator.serial.requestPort();
+  }catch{ return; } // user cancelled chooser
+  const baud = +settings.baud || 115200;
+  try{
+    setStatus('wait', 'Opening…');
+    await port.open({baudRate: baud, bufferSize: 1 << 16});
+  }catch(e){
+    setStatus('err', 'Open failed'); log(`Could not open port: ${e.message.replace(/\.+$/, '')}. The port is probably in use: close the Arduino IDE Serial Monitor/Plotter (or the whole IDE) and any other tab or app using it, and make sure you picked the Uno's port.`, 'e');
+    port = null; return;
+  }
+  const info = port.getInfo();
+  log(`Port opened at ${baud} baud${info.usbVendorId ? ` (USB ${info.usbVendorId.toString(16)}:${info.usbProductId.toString(16)})` : ''}. The Uno resets when the port opens, so data starts in 1–2 s.`);
+  source = 'serial'; firstData = true; lineBuf = ''; resetDisplay(); lastSampleWall = performance.now();
+  keepReading = true;
+  readDone = readLoop();
+  updateUI();
+}
+async function readLoop(){
+  const dec = new TextDecoder();
+  while (port && port.readable && keepReading){
+    reader = port.readable.getReader();
+    try{
+      for (;;){
+        const {value, done} = await reader.read();
+        if (done) break;
+        if (value) feed(dec.decode(value, {stream:true}));
+      }
+    }catch(e){
+      if (keepReading) log(`Serial error: ${e.message}`, 'w'); // framing/parity/buffer overrun errors are recoverable
+    }finally{ reader.releaseLock(); reader = null; }
+  }
+  try{ await port.close(); }catch{}
+}
+async function disconnect(reason){
+  if (rec) stopRecording();
+  cancelCountdown();
+  keepReading = false;
+  if (reader) try{ await reader.cancel(); }catch{}
+  if (readDone) await readDone;
+  port = null; readDone = null; source = null; cal = null;
+  setStatus('off', 'Disconnected');
+  log(reason || 'Disconnected');
+  updateUI();
+}
+if ('serial' in navigator){
+  navigator.serial.addEventListener('disconnect', e => {
+    if (port && e.target === port){ toast('USB device unplugged'); disconnect('USB device disconnected. Any active recording was saved.'); }
+  });
+}
+
+// ---------- simulator ----------
+function startSim(){
+  source = 'sim'; firstData = true; resetDisplay();
+  let t = 0, phase = 0, burstAmp = 0, nextBurst = 1500, burstEnd = 0, env = 40;
+  const rand = () => (Math.random() + Math.random() + Math.random() - 1.5);
+  // Worker timer: page timers drop to 1 Hz when another window (e.g. Unity) covers the browser.
+  simTimer = new Worker(URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 20)'])));
+  simTimer.onmessage = () => {
+    for (let k = 0; k < 10; k++){
+      t += 2;
+      if (t >= nextBurst){ burstEnd = t + 900 + Math.random() * 600; burstAmp = 350 + Math.random() * 300; nextBurst = burstEnd + 1400 + Math.random() * 1200; }
+      const target = t < burstEnd ? 40 + burstAmp * (0.85 + 0.15 * Math.sin((t - burstEnd) / 90)) : 40;
+      env += (target - env) * 0.03 + rand() * 4;
+      phase += 0.9;
+      const raw = 512 + (env - 30) * 0.6 * Math.sin(phase * 7.3) * (0.6 + 0.4 * Math.random()) + rand() * 5;
+      onSample(t, Math.round(Math.max(0, Math.min(1023, env))), Math.round(Math.max(0, Math.min(1023, raw))));
+    }
+  };
+  log('Simulation started (500 Hz synthetic ENV + RAW). Trials recorded now are marked source=sim.', 'w');
+  updateUI();
+}
+function stopSim(){ if (rec) stopRecording(); cancelCountdown(); simTimer.terminate(); simTimer = null; source = null; cal = null; log('Simulation stopped'); updateUI(); }
+
+// ---------- Unity VR link ----------
+// Unity hosts the WebSocket server (EmgReceiver.cs) and this page connects to it.
+// Frames go out as samples arrive, so they keep flowing when the browser window is covered.
+const VR_PERIOD = 50, VR_BIN = 10; // ms between frames; ms per trace point
+const vr = {ws:null, url:'', retry:null, lastSend:0, trace:[], binT:null, sum:0, n:0};
+const vrOpen = () => vr.ws != null && vr.ws.readyState === WebSocket.OPEN;
+
+function vrApply(){
+  const url = settings.vrOn ? `ws://${String(settings.vrHost).trim() || '127.0.0.1'}:${+settings.vrPort || 8765}` : '';
+  if (url === vr.url) return;
+  vr.url = url; clearTimeout(vr.retry);
+  const old = vr.ws; vr.ws = null;
+  if (old) old.close();
+  if (url) vrConnect();
+  renderVr();
+}
+function vrConnect(){
+  let ws, opened = false;
+  try{ ws = new WebSocket(vr.url); }
+  catch(e){ log(`Unity link: ${e.message}`, 'e'); return; } // bad address, or an https page using a LAN address
+  vr.ws = ws;
+  ws.onopen = () => { opened = true; vr.trace = []; vr.binT = null; log(`Unity connected (${ws.url})`, 'o'); renderVr(); };
+  ws.onclose = () => {
+    if (vr.ws !== ws) return;
+    vr.ws = null;
+    if (opened) log('Unity disconnected. Retrying until Play mode starts again.', 'w');
+    vr.retry = setTimeout(vrConnect, 2000);
+    renderVr();
+  };
+}
+function vrSample(t, env){
+  if (!vrOpen()) return;
+  if (vr.binT == null || t < vr.binT || t - vr.binT > 1000){ vr.binT = t; vr.sum = vr.n = 0; }
+  if (t - vr.binT >= VR_BIN && vr.n){
+    const mean = Math.round(vr.sum / vr.n * 10) / 10;
+    while (t - vr.binT >= VR_BIN){ vr.trace.push(mean); vr.binT += VR_BIN; } // repeats when the board samples below 100 Hz
+    vr.sum = vr.n = 0;
+  }
+  vr.sum += env; vr.n++;
+  vrTick();
+}
+function vrTick(){
+  const now = performance.now();
+  if (!vrOpen() || now - vr.lastSend < VR_PERIOD || vr.ws.bufferedAmount > 65536) return;
+  vr.lastSend = now;
+  const thr = thresholdADC(), recSec = rec && rec.t0 != null ? (lastT - rec.t0) / 1000 : 0;
+  vr.ws.send(JSON.stringify({
+    live: streaming() && disp.count > 0 && now - lastSampleWall < 1500,
+    connected: streaming(), sim: source === 'sim',
+    env: det.sm ?? 0, rest: calib.restMean ?? 0, mvc: calib.mvc ?? 0, hasMvc: calib.mvc != null,
+    threshold: thr ?? 0, hasThreshold: thr != null, active: det.active, reps: det.count,
+    recording: !!rec, recSec, leftSec: rec && rec.durationMs ? Math.max(0, rec.durationMs / 1000 - recSec) : -1,
+    countdown: countdownTimer ? countdown.left : 0, countdownLabel: countdownTimer ? countdown.label : '',
+    calibrating: cal ? cal.kind : '', calLeft: cal ? (cal.end == null ? cal.dur : Math.max(0, cal.end - lastT)) / 1000 : 0,
+    muscle: String(meta.muscle), exercise: String(meta.exercise), setNumber: +meta.set_number || 0,
+    trace: vr.trace,
+  }));
+  vr.trace = [];
+}
+function renderVr(){
+  $('#vrStatus').dataset.s = !vr.url ? 'off' : vrOpen() ? 'stream' : 'wait';
+  $('#vrStatusText').textContent = !vr.url ? 'Off' : vrOpen() ? 'Connected' : 'Waiting for Unity…';
+}
+
+// ---------- chart ----------
+const cv = $('#chart'), ctx = cv.getContext('2d');
+let colors = {}, frozen = false;
+function readColors(){
+  const cs = getComputedStyle(document.documentElement);
+  ['ink','muted','line','grid','env','raw','thr','rest','rec','mark','panel'].forEach(k => colors[k] = cs.getPropertyValue('--' + k).trim());
+}
+readColors();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readColors);
+
+function effUnits(){ return settings.units === 'mvc' && calib.mvc == null ? 'adc' : settings.units; }
+function unitFn(u){
+  if (u === 'v') return v => v * VREF / ADC_MAX;
+  if (u === 'mvc'){ const r = calib.restMean ?? 0, s = 100 / (calib.mvc - r); return v => (v - r) * s; }
+  return v => v;
+}
+const unitLabel = u => u === 'v' ? 'V' : u === 'mvc' ? '% MVC' : 'ADC';
+function niceStep(range, n){ const raw = range / n, p = 10 ** Math.floor(Math.log10(raw)), f = raw / p; return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * p; }
+
+function draw(){
+  requestAnimationFrame(draw);
+  if (frozen) return;
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)){ cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  const L = 54, R = 12, T = 10, B = 26, pw = w - L - R, ph = h - T - B;
+  const span = (+settings.win || 10) * 1000, tEnd = lastT ?? 0, tStart = tEnd - span;
+  const u = effUnits(), f = unitFn(u), showRaw = settings.showRaw && u !== 'mvc';
+
+  // samples inside the window, oldest first
+  let n = 0, idx = (disp.head - 1 + DISP_N) % DISP_N;
+  while (n < disp.count && disp.t[idx] >= tStart){ n++; idx = (idx - 1 + DISP_N) % DISP_N; }
+  const first = (disp.head - n + DISP_N) % DISP_N;
+
+  let ymin = 0, ymax;
+  if (settings.yscale === 'fixed') ymax = u === 'v' ? VREF : u === 'mvc' ? 120 : ADC_MAX;
+  else {
+    let mx = -Infinity, mn = Infinity;
+    for (let k = 0; k < n; k++){
+      const j = (first + k) % DISP_N, e = f(disp.env[j]);
+      if (e > mx) mx = e; if (e < mn) mn = e;
+      if (showRaw && !Number.isNaN(disp.raw[j])){ const r = f(disp.raw[j]); if (r > mx) mx = r; if (r < mn) mn = r; }
+    }
+    if (!Number.isFinite(mx)){ mx = u === 'v' ? VREF : 100; mn = 0; }
+    ymin = Math.min(0, mn); ymax = Math.max(mx * 1.12, ymin + (u === 'v' ? 0.05 : 10));
+  }
+  const X = t => L + (t - tStart) / span * pw;
+  const Y = v => T + ph - (v - ymin) / (ymax - ymin) * ph;
+
+  // grid + axes
+  ctx.font = '11px ' + getComputedStyle(document.body).fontFamily;
+  ctx.lineWidth = 1; ctx.strokeStyle = colors.grid; ctx.fillStyle = colors.muted;
+  ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+  const ys = niceStep(ymax - ymin, 5);
+  for (let v = Math.ceil(ymin / ys) * ys; v <= ymax + 1e-9; v += ys){
+    const y = Math.round(Y(v)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke();
+    ctx.fillText(ys < 1 ? v.toFixed(ys < 0.1 ? 2 : 1) : v.toFixed(0), L - 6, y);
+  }
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  const xs = niceStep(span / 1000, 6);
+  for (let s = 0; s <= span / 1000 + 1e-9; s += xs){
+    const x = Math.round(X(tEnd - s * 1000)) + 0.5;
+    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke();
+    ctx.fillText(s === 0 ? 'now' : `−${+s.toFixed(1)} s`, x, T + ph + 6);
+  }
+  ctx.save(); ctx.translate(13, T + ph / 2); ctx.rotate(-Math.PI / 2); ctx.textBaseline = 'middle'; ctx.fillText(unitLabel(u), 0, 0); ctx.restore();
+  ctx.strokeStyle = colors.line; ctx.strokeRect(L + 0.5, T + 0.5, pw, ph);
+
+  ctx.save();
+  ctx.beginPath(); ctx.rect(L, T, pw, ph); ctx.clip();
+
+  // shaded spans: recording, calibration
+  const shade = (from, color, label) => {
+    const x0 = Math.max(L, X(from));
+    ctx.globalAlpha = 0.07; ctx.fillStyle = color; ctx.fillRect(x0, T, L + pw - x0, ph);
+    ctx.globalAlpha = 1; ctx.fillStyle = color; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.font = '600 11px ' + getComputedStyle(document.body).fontFamily;
+    ctx.fillText(label, x0 + 6, T + 6);
+  };
+  if (rec && rec.t0 != null) shade(rec.t0, colors.rec, '● REC');
+  if (cal && cal.t.length) shade(cal.t[0], colors.thr, cal.kind === 'rest' ? 'REST CAPTURE' : 'MVC CAPTURE');
+
+  // reference lines
+  const hline = (v, color) => {
+    const y = Math.round(Y(v)) + 0.5; if (y < T || y > T + ph) return;
+    ctx.strokeStyle = color; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(L, y); ctx.lineTo(L + pw, y); ctx.stroke(); ctx.setLineDash([]);
+  };
+  if (calib.restMean != null) hline(f(calib.restMean), colors.rest);
+  const thr = thresholdADC();
+  if (settings.showThr && thr != null) hline(f(thr), colors.thr);
+
+  // traces: per-pixel min/max decimation
+  const trace = (arr, color, width) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.beginPath();
+    let col = -1, mn = 0, mx = 0, started = false;
+    const flush = () => { if (col < 0) return; const a = Y(mn), b = Y(mx); if (!started){ ctx.moveTo(col, a); started = true; } else ctx.lineTo(col, a); if (a !== b) ctx.lineTo(col, b); };
+    for (let k = 0; k < n; k++){
+      const j = (first + k) % DISP_N, v = arr[j];
+      if (Number.isNaN(v)) continue;
+      const fv = f(v), x = Math.round(X(disp.t[j]));
+      if (x !== col){ flush(); col = x; mn = mx = fv; } else { if (fv < mn) mn = fv; if (fv > mx) mx = fv; }
+    }
+    flush(); ctx.stroke();
+  };
+  if (showRaw) trace(disp.raw, colors.raw, 1);
+  trace(disp.env, colors.env, 1.6);
+
+  // markers
+  while (dispMarkers.length && dispMarkers[0].t < tEnd - 130000) dispMarkers.shift();
+  ctx.font = '11px ' + getComputedStyle(document.body).fontFamily; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  let lane = 0;
+  for (const m of dispMarkers){
+    if (m.t < tStart) continue;
+    const x = Math.round(X(m.t)) + 0.5, isRep = m.kind === 'rep';
+    ctx.strokeStyle = isRep ? colors.thr : colors.mark; ctx.globalAlpha = isRep ? 0.55 : 0.9;
+    ctx.setLineDash(isRep ? [2, 3] : []);
+    ctx.beginPath(); ctx.moveTo(x, T); ctx.lineTo(x, T + ph); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = 1; ctx.fillStyle = isRep ? colors.thr : colors.mark;
+    ctx.fillText(m.label, x + 4, T + 22 + (lane++ % 3) * 14);
+  }
+  ctx.restore();
+}
+requestAnimationFrame(draw);
+
+// ---------- stats + UI state ----------
+function fmtUnits(vAdc, u){
+  if (vAdc == null || Number.isNaN(vAdc)) return '–';
+  const v = unitFn(u)(vAdc);
+  return u === 'v' ? `${v.toFixed(3)}<small> V</small>` : u === 'mvc' ? `${v.toFixed(1)}<small>%</small>` : `${v.toFixed(0)}`;
+}
+function updateStats(){
+  const u = effUnits();
+  if (!disp.count){ ['#sNow','#sMean','#sPeak','#sMvc','#sRate'].forEach(s => $(s).textContent = '–'); }
+  else {
+    const last = (disp.head - 1 + DISP_N) % DISP_N;
+    let sum = 0, n = 0, peak = -Infinity, k = 0, j = last;
+    const span = (+settings.win || 10) * 1000;
+    while (k < disp.count && disp.t[j] >= lastT - span){
+      const e = disp.env[j];
+      if (disp.t[j] >= lastT - 1000){ sum += e; n++; }
+      if (e > peak) peak = e;
+      k++; j = (j - 1 + DISP_N) % DISP_N;
+    }
+    const mean = n ? sum / n : null;
+    $('#sNow').innerHTML = fmtUnits(disp.env[last], u);
+    $('#sMean').innerHTML = fmtUnits(mean, u);
+    $('#sPeak').innerHTML = fmtUnits(peak, u);
+    $('#sMvc').innerHTML = calib.mvc != null && mean != null ? `${pctMVC(mean, calib).toFixed(1)}<small>%</small>` : '<small>no MVC</small>';
+    if (rateWin.length > 10){
+      const dt = rateWin[rateWin.length - 1] - rateWin[0];
+      $('#sRate').innerHTML = dt > 0 ? `${((rateWin.length - 1) / dt * 1000).toFixed(0)}<small> Hz</small>` : '–';
+    }
+  }
+  $('#sReps').textContent = det.count;
+
+  // timer
+  if (rec && rec.t0 != null){
+    const el = (lastT - rec.t0) / 1000;
+    if (rec.durationMs){
+      const left = Math.max(0, rec.durationMs / 1000 - el);
+      $('#timer').textContent = fmtTime(left);
+      $('#timerSub').textContent = `Timed trial · ${rec.env.length.toLocaleString()} samples · ${fmtTime(el)} elapsed`;
+    } else {
+      $('#timer').textContent = fmtTime(el);
+      $('#timerSub').textContent = `Manual trial · ${rec.env.length.toLocaleString()} samples`;
+    }
+  } else if (!countdownTimer){
+    $('#timer').textContent = settings.mode === 'timed' ? fmtTime(+settings.timedDur || 0) : fmtTime(0);
+    $('#timerSub').textContent = cal ? `Capturing ${cal.kind === 'rest' ? 'rest (relax fully)' : 'MVC (contract maximally)'}…` : streaming() ? 'Ready' : 'Not recording';
+  }
+
+  // data watchdog
+  if (source === 'serial'){
+    const quiet = performance.now() - lastSampleWall;
+    if (quiet > 2500) setStatus('wait', sampleTotal && !firstData ? 'No data. Check cable' : 'Waiting for data…');
+    else setStatus('stream', `Streaming · ${settings.baud} baud`);
+  } else if (source === 'sim') setStatus('sim', 'Simulating');
+}
+function fmtTime(s){ const m = Math.floor(s / 60), r = s - m * 60; return `${String(m).padStart(2,'0')}:${r.toFixed(1).padStart(4,'0')}`; }
+setInterval(() => { updateStats(); vrTick(); }, 150); // vrTick here keeps Unity informed when samples stop
+
+function setStatus(s, text){ const p = $('#status'); p.dataset.s = s; $('#statusText').textContent = text; }
+
+function updateUI(){
+  const on = streaming(), busy = !!rec || !!countdownTimer;
+  $('#connectBtn').textContent = source === 'serial' ? 'Disconnect' : 'Connect';
+  $('#connectBtn').disabled = source === 'sim';
+  $('#simBtn').textContent = source === 'sim' ? 'Stop simulation' : 'Simulate';
+  $('#simBtn').disabled = source === 'serial';
+  $('#baud').disabled = $('#format').disabled = source === 'serial';
+  $('#chartOverlay').hidden = on;
+  $('#restBtn').disabled = $('#mvcBtn').disabled = !on || !!cal || busy;
+  const rb = $('#recBtn');
+  rb.disabled = !on;
+  rb.classList.toggle('on', busy);
+  rb.textContent = countdownTimer && !rec ? 'Cancel countdown' : rec ? 'Stop & save' : 'Start recording';
+  $$('[data-mark]').forEach(b => b.disabled = !on);
+  $('#customMarkBtn').disabled = !on;
+  $$('.seg button').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.mode === settings.mode)); b.disabled = busy; });
+  $('#durWrap').style.visibility = settings.mode === 'timed' ? 'visible' : 'hidden';
+  $('#unitNote').textContent = settings.units === 'mvc' && calib.mvc == null ? 'Record an MVC to plot in % MVC (showing ADC).' : '';
+}
+function onSettingsChanged(){ renderCalib(); updateUI(); vrApply(); }
+
+// ---------- wiring ----------
+$('#connectBtn').onclick = () => source === 'serial' ? disconnect() : connect();
+$('#simBtn').onclick = () => source === 'sim' ? stopSim() : startSim();
+$('#recBtn').onclick = () => toggleRecord();
+function toggleRecord(){ if (rec) stopRecording(); else if (countdownTimer) cancelCountdown(); else startRecording(); }
+$('#restBtn').onclick = () => { startCal('rest'); updateUI(); };
+$('#mvcBtn').onclick = () => { startCal('mvc'); updateUI(); };
+$('#clearCalBtn').onclick = () => {
+  if (!confirm('Clear rest and MVC calibration?')) return;
+  Object.assign(calib, {restMean:null, restSD:null, mvc:null, restAt:null, mvcAt:null}); save('emg.calib', calib); renderCalib(); updateUI();
+};
+$$('[data-mark]').forEach(b => b.onclick = () => addMarker(b.dataset.mark));
+$('#customMarkBtn').onclick = () => addMarker($('#customMark').value || 'marker');
+$('#customMark').addEventListener('keydown', e => { if (e.key === 'Enter') addMarker(e.target.value || 'marker'); });
+$$('.seg button').forEach(b => b.onclick = () => { settings.mode = b.dataset.mode; save('emg.settings', settings); updateUI(); });
+$('#freezeBtn').onclick = toggleFreeze;
+function toggleFreeze(){ frozen = !frozen; $('#freezeBtn').textContent = frozen ? 'Resume' : 'Freeze'; }
+$('#pngBtn').onclick = () => {
+  const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height;
+  const x = c.getContext('2d'); x.fillStyle = colors.panel || '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(cv, 0, 0);
+  const a = Object.assign(document.createElement('a'), {href:c.toDataURL('image/png'), download:`emg_chart_${stamp(Date.now())}.png`}); a.click();
+};
+$('#exportAllBtn').onclick = exportAll;
+$('#exportSumBtn').onclick = exportSummary;
+$('#clearAllBtn').onclick = async () => {
+  if (!confirm(`Delete all ${trials.length} trials from this browser? Export first if you need them.`)) return;
+  trials = []; await dbClear().catch(()=>{}); renderTrials(); log('All trials cleared', 'w');
+};
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) return;
+  const k = e.key.toLowerCase();
+  if (k === 'r' && streaming()){ e.preventDefault(); toggleRecord(); }
+  else if (k === 'f'){ toggleFreeze(); }
+  else if (k === 'm' && streaming()){ e.preventDefault(); $('#customMark').focus(); }
+  else if ('1234'.includes(k) && k.length === 1 && streaming()){ const b = $$('[data-mark]')[+k - 1]; addMarker(b.dataset.mark); }
+});
+window.addEventListener('beforeunload', e => { if (rec){ e.preventDefault(); e.returnValue = ''; } });
+
+// ---------- fitness trainer link ----------
+// Used by static/js/emg_link.js on the page that embeds this one.
+window.EMG = {
+  onWorkoutTrial: null, // called with the trial once a workout recording is saved
+  state(){
+    const live = streaming() && disp.count > 0 && performance.now() - lastSampleWall < 1500;
+    return {connected: streaming(), live, sim: source === 'sim', env: det.sm, pct: calib.mvc != null && det.sm != null ? pctMVC(det.sm, calib) : null,
+      calibrated: thresholdADC() != null, active: det.active, reps: det.count, recording: !!rec};
+  },
+  /** Mean envelope in `n` equal steps over the last `ms`, oldest first; null where there is no data. */
+  recent(ms, n){
+    const sum = new Float64Array(n), cnt = new Uint32Array(n);
+    for (let k = 1; k <= disp.count; k++){
+      const j = (disp.head - k + DISP_N) % DISP_N, b = n - 1 - Math.floor((lastT - disp.t[j]) / ms * n);
+      if (b < 0) break;
+      if (b < n){ sum[b] += disp.env[j]; cnt[b]++; }
+    }
+    return Array.from(sum, (s, i) => cnt[i] ? s / cnt[i] : null);
+  },
+  startWorkout(workoutMeta){ startRecording(workoutMeta); return !!rec && rec.mode === 'workout'; },
+  stopWorkout(){ if (rec && rec.mode === 'workout') stopRecording(); },
+  /** Marks reps counted by the camera ({unix_ms, set, rep, side}) at the nearest sample. */
+  addPoseReps(tr, events){
+    events.forEach(ev => {
+      const host = tr.host[0] + ev.unix_ms - tr.startEpoch;
+      if (host < tr.host[0] || host > tr.host[tr.host.length - 1] + 1000) return;
+      let lo = 0, hi = tr.host.length - 1;
+      while (lo < hi){ const mid = (lo + hi) >> 1; if (tr.host[mid] < host) lo = mid + 1; else hi = mid; }
+      const label = `pose_set${ev.set}_rep${ev.rep}` + (ev.side === 'left' || ev.side === 'right' ? `_${ev.side}` : '');
+      tr.ev[lo] = tr.ev[lo] ? tr.ev[lo] + '|' + label : label;
+    });
+    dbPut(tr);
+  },
+  csv(tr){ const out = [header(settings.metaCols)]; trialRows(tr, settings.metaCols, out); return out.join('\n') + '\n'; },
+};
+
+// ---------- init ----------
+(async function init(){
+  if (!('serial' in navigator)) $('#unsupported').hidden = false;
+  renderCalib(); updateUI(); vrApply();
+  try{
+    db = await dbOpen();
+    trials = (await dbReq('readonly', s => s.getAll())) || [];
+    trials.sort((a, b) => a.startEpoch - b.startEpoch);
+    if (trials.length) log(`Restored ${trials.length} saved trial(s) from browser storage`);
+  }catch(e){ log('Browser storage unavailable: trials will be lost if the page closes. Export after each trial.', 'w'); }
+  renderTrials();
+  log('Ready. Connect the Uno, then calibrate rest and MVC before recording.');
+})();
+</script>
+</body>
+</html>
